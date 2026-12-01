@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Repeat, Trash2 } from "lucide-react";
 import { useId, useMemo, useState, useTransition } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { CalendarDate } from "@/shared/lib/date";
 import { formatAmountForInput } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
@@ -28,7 +28,6 @@ import {
 import type { Expense } from "../domain/expense";
 import {
   createExpenseInputSchema,
-  expenseDateLabel,
   EXPENSE_NAME_MAX_LENGTH,
   EXPENSE_NOTE_MAX_LENGTH,
   type ExpenseFormField,
@@ -90,8 +89,6 @@ export function ExpenseForm({
     reValidateMode: "onChange",
   });
   const { errors } = form.formState;
-  // Watched on its own so toggling "Paid" only re-renders what depends on it.
-  const isPaid = useWatch({ control: form.control, name: "isPaid" });
 
   const [isPending, startTransition] = useTransition();
   const [formError, setFormError] = useState<string | null>(null);
@@ -167,28 +164,58 @@ export function ExpenseForm({
         />
       </FormField>
 
-      <FormField
-        label="Amount"
-        htmlFor={fieldId("amount")}
-        errorId={errorId("amount")}
-        error={errors.amount?.message}
-      >
-        <Controller
-          control={form.control}
-          name="amount"
-          render={({ field }) => (
-            <MoneyInput
-              id={fieldId("amount")}
-              currency={currency}
-              locale={locale}
-              placeholder={formatAmountForInput(0, context)}
-              aria-invalid={errors.amount ? true : undefined}
-              aria-describedby={describedBy(errors.amount && errorId("amount"))}
-              {...field}
-            />
-          )}
-        />
-      </FormField>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <FormField
+          label="Amount"
+          htmlFor={fieldId("amount")}
+          errorId={errorId("amount")}
+          error={errors.amount?.message}
+        >
+          <Controller
+            control={form.control}
+            name="amount"
+            render={({ field }) => (
+              <MoneyInput
+                id={fieldId("amount")}
+                currency={currency}
+                locale={locale}
+                placeholder={formatAmountForInput(0, context)}
+                aria-invalid={errors.amount ? true : undefined}
+                aria-describedby={describedBy(
+                  errors.amount && errorId("amount"),
+                )}
+                {...field}
+              />
+            )}
+          />
+        </FormField>
+
+        <FormField
+          label="Due date"
+          htmlFor={fieldId("date")}
+          labelId={`${fieldId("date")}-label`}
+          errorId={errorId("date")}
+          error={errors.date?.message}
+        >
+          <Controller
+            control={form.control}
+            name="date"
+            render={({ field }) => (
+              <DateField
+                id={fieldId("date")}
+                labelId={`${fieldId("date")}-label`}
+                value={field.value}
+                onChange={field.onChange}
+                ref={field.ref}
+                today={today}
+                locale={locale}
+                invalid={Boolean(errors.date)}
+                describedBy={describedBy(errors.date && errorId("date"))}
+              />
+            )}
+          />
+        </FormField>
+      </div>
 
       <fieldset
         aria-invalid={errors.category ? true : undefined}
@@ -247,32 +274,6 @@ export function ExpenseForm({
           className="bg-surface-muted peer-checked:bg-accent peer-focus-visible:outline-accent after:bg-surface relative h-7 w-12 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:shadow after:transition-transform peer-checked:after:translate-x-5 motion-reduce:after:transition-none"
         />
       </label>
-
-      <FormField
-        label={expenseDateLabel({ isPaid, isRecurring: isRecurringInstance })}
-        htmlFor={fieldId("date")}
-        labelId={`${fieldId("date")}-label`}
-        errorId={errorId("date")}
-        error={errors.date?.message}
-      >
-        <Controller
-          control={form.control}
-          name="date"
-          render={({ field }) => (
-            <DateField
-              id={fieldId("date")}
-              labelId={`${fieldId("date")}-label`}
-              value={field.value}
-              onChange={field.onChange}
-              ref={field.ref}
-              today={today}
-              locale={locale}
-              invalid={Boolean(errors.date)}
-              describedBy={describedBy(errors.date && errorId("date"))}
-            />
-          )}
-        />
-      </FormField>
 
       <FormField
         label="Note"

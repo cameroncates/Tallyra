@@ -114,17 +114,3 @@ export function fieldErrorsFrom(
   }
   return errors;
 }
-
-/**
- * What the date means, as the form's label: a bill (anything unpaid, or a month of a
- * recurring bill) has a due date; a paid one-off expense is dated when it was spent.
- */
-export function expenseDateLabel({
-  isPaid,
-  isRecurring,
-}: {
-  isPaid: boolean;
-  isRecurring: boolean;
-}): "Due date" | "Spent on" {
-  return isPaid && !isRecurring ? "Spent on" : "Due date";
-}

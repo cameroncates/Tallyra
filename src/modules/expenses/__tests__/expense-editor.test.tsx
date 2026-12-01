@@ -67,7 +67,7 @@ describe("expense editor", () => {
     expect(within(dialog).getByLabelText("Name")).toHaveFocus();
     expect(
       within(dialog).getByRole("button", {
-        name: "Spent on Sun, Dec 13, 2026",
+        name: "Due date Sun, Dec 13, 2026",
       }),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("switch", { name: /Paid/ })).toBeChecked();
@@ -241,26 +241,13 @@ describe("expense editor", () => {
     expect(amount).toHaveValue("17,000.5");
   });
 
-  it("calls the date a due date once the expense is unpaid", async () => {
-    renderEditor();
-    const dialog = await openNewExpense();
-
-    await userEvent.click(within(dialog).getByRole("switch", { name: /Paid/ }));
-
-    expect(
-      within(dialog).getByRole("button", {
-        name: "Due date Sun, Dec 13, 2026",
-      }),
-    ).toBeInTheDocument();
-  });
-
   it("picks the date from the calendar", async () => {
     addExpenseMock.mockResolvedValue({ ok: true });
     renderEditor();
     const dialog = await openNewExpense();
 
     const dateButton = within(dialog).getByRole("button", {
-      name: "Spent on Sun, Dec 13, 2026",
+      name: "Due date Sun, Dec 13, 2026",
     });
     await userEvent.click(dateButton);
     expect(dateButton).toHaveAttribute("aria-expanded", "true");
@@ -269,7 +256,7 @@ describe("expense editor", () => {
     );
 
     expect(dateButton).toHaveAttribute("aria-expanded", "false");
-    expect(dateButton).toHaveAccessibleName("Spent on Tue, Dec 8, 2026");
+    expect(dateButton).toHaveAccessibleName("Due date Tue, Dec 8, 2026");
 
     await userEvent.type(within(dialog).getByLabelText("Name"), "Lunch");
     await userEvent.type(within(dialog).getByLabelText("Amount"), "12");

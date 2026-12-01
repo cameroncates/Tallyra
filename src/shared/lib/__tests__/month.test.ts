@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   currentMonthKey,
   formatMonthLabel,
+  toMonthKey,
+  yearPage,
   parseMonthKey,
   firstDayOfMonth,
   monthKeyOf,
@@ -89,4 +91,21 @@ describe("isMonthKey", () => {
       expect(isMonthKey(value)).toBe(false);
     },
   );
+});
+
+describe("month and year picking helpers", () => {
+  it("builds a month key", () => {
+    expect(toMonthKey(2025, 1)).toBe("2025-01");
+  });
+
+  it("formats a short month name", () => {
+    expect(formatMonthLabel("2025-01", "en-US", "short")).toBe("Jan");
+  });
+
+  it("groups years in pages of twelve that contain the year", () => {
+    expect(yearPage(2026)).toEqual([
+      2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027,
+    ]);
+    expect(yearPage(2028)[0]).toBe(2028);
+  });
 });

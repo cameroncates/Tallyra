@@ -18,6 +18,25 @@ if (typeof HTMLDialogElement !== "undefined") {
   };
 }
 
+// jsdom doesn't implement the Popover API, but it does hide closed popovers. This
+// stand-in marks a shown popover with an attribute that a test-only style reveals.
+if (typeof HTMLElement !== "undefined") {
+  HTMLElement.prototype.showPopover ??= function showPopover(
+    this: HTMLElement,
+  ) {
+    this.setAttribute("data-test-popover-open", "");
+  };
+  HTMLElement.prototype.hidePopover ??= function hidePopover(
+    this: HTMLElement,
+  ) {
+    this.removeAttribute("data-test-popover-open");
+  };
+  const style = document.createElement("style");
+  style.textContent =
+    "[popover][data-test-popover-open] { display: block !important; }";
+  document.head.append(style);
+}
+
 afterEach(() => {
   cleanup();
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   createExpenseInputSchema,
-  expenseDateLabel,
   expenseFormSchema,
   fieldErrorsFrom,
   resolvePaidOn,
@@ -141,16 +140,5 @@ describe("resolvePaidOn", () => {
         today,
       }),
     ).toBe(today);
-  });
-});
-
-describe("expenseDateLabel", () => {
-  it.each([
-    [{ isPaid: true, isRecurring: false }, "Spent on"],
-    [{ isPaid: false, isRecurring: false }, "Due date"],
-    [{ isPaid: true, isRecurring: true }, "Due date"],
-    [{ isPaid: false, isRecurring: true }, "Due date"],
-  ])("%j → %s", (input, label) => {
-    expect(expenseDateLabel(input)).toBe(label);
   });
 });

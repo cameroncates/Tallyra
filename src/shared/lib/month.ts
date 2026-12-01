@@ -16,7 +16,8 @@ export function parseMonthKey(monthKey: MonthKey): {
   return { year: Number(match[1]), month: Number(match[2]) };
 }
 
-function toMonthKey(year: number, month: number): MonthKey {
+/** `(2026, 12)` → `2026-12`. */
+export function toMonthKey(year: number, month: number): MonthKey {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
@@ -38,18 +39,31 @@ export function previousMonthKey(monthKey: MonthKey): MonthKey {
   return month === 1 ? toMonthKey(year - 1, 12) : toMonthKey(year, month - 1);
 }
 
-/** `2026-12` → "December 2026" (long) or "December" (month only). */
+const MONTH_LABEL_OPTIONS: Readonly<
+  Record<"long" | "monthOnly" | "short", Intl.DateTimeFormatOptions>
+> = {
+  long: { month: "long", year: "numeric" },
+  monthOnly: { month: "long" },
+  short: { month: "short" },
+};
+
+/** `2026-12` → "December 2026" (long), "December" (month only) or "Dec" (short). */
 export function formatMonthLabel(
   monthKey: MonthKey,
   locale: string,
-  style: "long" | "monthOnly" = "long",
+  style: keyof typeof MONTH_LABEL_OPTIONS = "long",
 ): string {
   const { year, month } = parseMonthKey(monthKey);
   return new Intl.DateTimeFormat(locale, {
     timeZone: "UTC",
-    month: "long",
-    ...(style === "long" ? { year: "numeric" } : {}),
+    ...MONTH_LABEL_OPTIONS[style],
   }).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** The twelve years shown together in a year picker, e.g. 2016–2027 for 2026. */
+export function yearPage(year: number): number[] {
+  const first = Math.floor(year / 12) * 12;
+  return Array.from({ length: 12 }, (_, index) => first + index);
 }
 
 export function nextMonthKey(monthKey: MonthKey): MonthKey {
