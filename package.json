@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@auth/prisma-adapter": "2.11.3",
+    "@hookform/resolvers": "^7.0.10",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "lucide-react": "^1.84.0",
@@ -27,6 +28,7 @@
     "next-auth": "5.0.0-beta.32",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-hook-form": "^7.92.0",
     "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },

@@ -18,6 +18,8 @@
   --on-accent: #ffffff;
   --attention: #b45309;
   --attention-soft: #fef3e2;
+  /* Dims the page behind dialogs and sheets. */
+  --scrim: rgb(21 23 26 / 0.4);
   /* Category tones: soft colors that tell categories apart. Teal and amber stay reserved. */
   --tone-indigo: #4338ca;
   --tone-indigo-soft: #eef0fb;
@@ -50,6 +52,7 @@
     --on-accent: #04221f;
     --attention: #fbbf24;
     --attention-soft: rgb(251 191 36 / 0.1);
+    --scrim: rgb(0 0 0 / 0.6);
     --tone-indigo: #a5b4fc;
     --tone-indigo-soft: rgb(165 180 252 / 0.12);
     --tone-sky: #7dd3fc;
@@ -81,6 +84,7 @@
   --on-accent: #04221f;
   --attention: #fbbf24;
   --attention-soft: rgb(251 191 36 / 0.1);
+  --scrim: rgb(0 0 0 / 0.6);
   --tone-indigo: #a5b4fc;
   --tone-indigo-soft: rgb(165 180 252 / 0.12);
   --tone-sky: #7dd3fc;
@@ -111,6 +115,7 @@
   --color-on-accent: var(--on-accent);
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
+  --color-scrim: var(--scrim);
   --color-tone-indigo: var(--tone-indigo);
   --color-tone-indigo-soft: var(--tone-indigo-soft);
   --color-tone-sky: var(--tone-sky);
@@ -149,6 +154,14 @@
 @layer base {
   html {
     color-scheme: light dark;
+  }
+
+  /*
+   * The page behind an open dialog or sheet doesn't scroll. (`dialog[open]` rather than
+   * `:modal`, which the CSS minifier drops; every dialog in the app is modal.)
+   */
+  html:has(dialog[open]) {
+    overflow: hidden;
   }
 
   body {

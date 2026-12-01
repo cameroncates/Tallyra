@@ -191,3 +191,132 @@ export function sumMinorUnits(amounts: Iterable<number>): number {
   assertMinorUnits(total);
   return total;
 }
+
+/** The symbol shown next to an amount field, e.g. "$" for USD in en-US or "€" for EUR. */
+export function currencySymbol(currency: string, locale: string): string {
+  return (
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+    })
+      .formatToParts(0)
+      .find((part) => part.type === "currency")?.value ?? currency
+  );
+}
+
+type MoneyContext = { currency: string; locale: string };
+
+/** Whole-number grouping in the locale, always with Latin digits so the parser can read it. */
+function groupDigits(digits: string, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    useGrouping: true,
+    numberingSystem: "latn",
+  }).format(BigInt(digits));
+}
+
+/**
+ * An amount as it appears in an amount field, e.g. 145050 → "1,450.50" (en-US) or
+ * "1.450,50" (de-DE). Built from the digits, never by dividing, so it is always exact.
+ * `parseMoneyInput` reads it back to the same amount.
+ */
+export function formatAmountForInput(
+  amountMinor: number,
+  { currency, locale }: MoneyContext,
+): string {
+  assertMinorUnits(amountMinor);
+  if (amountMinor < 0) {
+    throw new RangeError("Amount fields only hold positive amounts");
+  }
+  const minorDigits = currencyMinorDigits(currency);
+  const digits = String(amountMinor).padStart(minorDigits + 1, "0");
+  const whole = groupDigits(
+    digits.slice(0, digits.length - minorDigits),
+    locale,
+  );
+  if (minorDigits === 0) {
+    return whole;
+  }
+  return `${whole}${separatorsFor(locale).decimal}${digits.slice(-minorDigits)}`;
+}
+
+/** Longest whole part an amount field accepts; beyond this amounts stop being exact. */
+const MAX_WHOLE_DIGITS = 13;
+
+/**
+ * Re-formats an amount field's text while someone types: digits are grouped the
+ * locale's way ("17000" → "17,000"), one decimal separator is allowed, and no more
+ * decimals than the currency has. Anything else typed is dropped.
+ */
+export function formatAmountWhileTyping(
+  text: string,
+  { currency, locale }: MoneyContext,
+): string {
+  const { decimal } = separatorsFor(locale);
+  const minorDigits = currencyMinorDigits(currency);
+  let whole = "";
+  let fraction = "";
+  let hasDecimal = false;
+
+  for (const character of text) {
+    if (character >= "0" && character <= "9") {
+      if (!hasDecimal) {
+        whole += character;
+      } else if (fraction.length < minorDigits) {
+        fraction += character;
+      }
+    } else if (character === decimal && minorDigits > 0) {
+      hasDecimal = true;
+    }
+  }
+
+  whole = whole.replace(/^0+(?=d)/, "").slice(0, MAX_WHOLE_DIGITS);
+  if (whole === "" && !hasDecimal) {
+    return "";
+  }
+
+  const grouped = groupDigits(whole === "" ? "0" : whole, locale);
+  return hasDecimal ? `${grouped}${decimal}${fraction}` : grouped;
+}
+
+/** How many digits and decimal separators come before `position` in an amount field. */
+export function countAmountCharacters(
+  text: string,
+  position: number,
+  locale: string,
+): number {
+  const { decimal } = separatorsFor(locale);
+  let count = 0;
+  for (const character of text.slice(0, position)) {
+    if ((character >= "0" && character <= "9") || character === decimal) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Where the cursor goes after re-formatting: just after the same number of digits
+ * and decimal separators as before, so grouping never makes it jump.
+ */
+export function positionAfterAmountCharacters(
+  text: string,
+  count: number,
+  locale: string,
+): number {
+  if (count <= 0) {
+    return 0;
+  }
+  const { decimal } = separatorsFor(locale);
+  let seen = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index] ?? "";
+    if ((character >= "0" && character <= "9") || character === decimal) {
+      seen += 1;
+      if (seen === count) {
+        return index + 1;
+      }
+    }
+  }
+  return text.length;
+}

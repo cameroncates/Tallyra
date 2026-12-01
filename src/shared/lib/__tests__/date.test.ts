@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
+  addMonths,
+  calendarWeeks,
   createDateFormatter,
+  dayOfWeek,
+  firstDayOfWeek,
   currentCalendarDate,
+  isCalendarDate,
   toCalendarDate,
   toUtcDate,
 } from "../date";
@@ -38,5 +44,89 @@ describe("currentCalendarDate", () => {
     expect(currentCalendarDate(instant, "UTC")).toBe("2026-12-01");
     expect(currentCalendarDate(instant, "America/New_York")).toBe("2026-11-30");
     expect(currentCalendarDate(instant, "Asia/Karachi")).toBe("2026-12-01");
+  });
+});
+
+describe("isCalendarDate", () => {
+  it.each(["2026-12-01", "2028-02-29"])("accepts %s", (value) => {
+    expect(isCalendarDate(value)).toBe(true);
+  });
+
+  it.each(["2026-02-30", "2027-02-29", "2026-13-01", "2026-1-01", "", null])(
+    "rejects %j",
+    (value) => {
+      expect(isCalendarDate(value)).toBe(false);
+    },
+  );
+});
+
+describe("calendar helpers", () => {
+  it("adds days across months and years", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("knows the ISO weekday", () => {
+    expect(dayOfWeek("2026-12-14")).toBe(1); // Monday
+    expect(dayOfWeek("2026-12-13")).toBe(7); // Sunday
+  });
+
+  it("lays out six weeks starting on Monday", () => {
+    const weeks = calendarWeeks("2026-12-01", 1);
+    expect(weeks).toHaveLength(6);
+    expect(weeks.every((week) => week.length === 7)).toBe(true);
+    expect(weeks[0]?.[0]).toBe("2026-11-30"); // Dec 1, 2026 is a Tuesday
+    expect(weeks[5]?.[6]).toBe("2027-01-10");
+  });
+
+  it("lays out six weeks starting on Sunday", () => {
+    expect(calendarWeeks("2026-12-01", 7)[0]?.[0]).toBe("2026-11-29");
+  });
+
+  it("starts a month that begins on the first weekday without leading days", () => {
+    expect(calendarWeeks("2027-02-01", 1)[0]?.[0]).toBe("2027-02-01");
+  });
+
+  it.each([
+    ["en-US", 7],
+    ["en-GB", 1],
+    ["de-DE", 1],
+  ])("weeks in %s start on day %i", (locale, day) => {
+    expect(firstDayOfWeek(locale)).toBe(day);
+  });
+});
+
+describe("createDateFormatter", () => {
+  const dates = createDateFormatter("en-US");
+
+  it("formats dates for fields and screen readers", () => {
+    expect(dates.formatMedium("2026-12-13")).toBe("Sun, Dec 13, 2026");
+    expect(dates.formatLong("2026-12-13")).toBe("Sunday, December 13, 2026");
+    expect(dates.formatDay("2026-12-13")).toBe("13");
+  });
+
+  it("lists weekdays from the requested first day", () => {
+    expect(dates.weekdayNames(7).map((name) => name.short)).toEqual([
+      "Sun",
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+    ]);
+    expect(dates.weekdayNames(1)[0]).toEqual({ short: "Mon", long: "Monday" });
+  });
+});
+
+describe("addMonths", () => {
+  it.each([
+    ["2026-12-13", 1, "2027-01-13"],
+    ["2026-01-31", 1, "2026-02-28"],
+    ["2028-01-31", 1, "2028-02-29"],
+    ["2026-03-31", -1, "2026-02-28"],
+    ["2026-12-13", -12, "2025-12-13"],
+  ])("%s + %i month(s) → %s", (date, months, expected) => {
+    expect(addMonths(date, months)).toBe(expected);
   });
 });

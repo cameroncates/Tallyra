@@ -45,16 +45,30 @@ const CATEGORY_APPEARANCE: Readonly<
   other: { icon: Ellipsis, tone: "slate" },
 };
 
+const SIZE_CLASS_NAMES = {
+  regular: { tile: "size-10 rounded-xl", icon: "size-5" },
+  small: { tile: "size-8 rounded-lg", icon: "size-4" },
+} as const;
+
+interface CategoryIconProps {
+  category: ExpenseCategoryId;
+  size?: keyof typeof SIZE_CLASS_NAMES;
+}
+
 /** The category's icon on its tinted tile. Decorative: the category is named in text nearby. */
-export function CategoryIcon({ category }: { category: ExpenseCategoryId }) {
+export function CategoryIcon({
+  category,
+  size = "regular",
+}: CategoryIconProps) {
   const { icon: Icon, tone } = CATEGORY_APPEARANCE[category];
+  const sizes = SIZE_CLASS_NAMES[size];
 
   return (
     <span
       aria-hidden="true"
-      className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${TONE_CLASS_NAMES[tone]}`}
+      className={`flex shrink-0 items-center justify-center ${sizes.tile} ${TONE_CLASS_NAMES[tone]}`}
     >
-      <Icon className="size-5" />
+      <Icon className={sizes.icon} />
     </span>
   );
 }

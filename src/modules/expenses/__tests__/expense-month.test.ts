@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultExpenseDate,
   filterExpenses,
   groupExpenses,
   isOverdue,
@@ -129,5 +130,15 @@ describe("expensesHref", () => {
     expect(expensesHref({ month: "2026-11", filter: "unpaid" })).toBe(
       "/expenses?month=2026-11&filter=unpaid",
     );
+  });
+});
+
+describe("defaultExpenseDate", () => {
+  it("is today when viewing the current month", () => {
+    expect(defaultExpenseDate("2026-12", "2026-12-13")).toBe("2026-12-13");
+  });
+
+  it("is the first of the month when viewing another month", () => {
+    expect(defaultExpenseDate("2026-10", "2026-12-13")).toBe("2026-10-01");
   });
 });

@@ -2,6 +2,7 @@
 
 import { Mail } from "lucide-react";
 import { useActionState, useId } from "react";
+import { INPUT_CLASS_NAME, LABEL_CLASS_NAME } from "@/shared/ui/form-field";
 import { SubmitButton } from "@/shared/ui/submit-button";
 import {
   signInWithEmail,
@@ -59,7 +60,7 @@ export function SignInForm({ callbackUrl, notice }: SignInFormProps) {
 
       <form action={emailFormAction} noValidate className="flex flex-col gap-3">
         <input type="hidden" name={CALLBACK_URL_PARAM} value={callbackUrl} />
-        <label htmlFor={emailId} className="text-ink text-sm font-medium">
+        <label htmlFor={emailId} className={LABEL_CLASS_NAME}>
           Email
         </label>
         <input
@@ -73,7 +74,7 @@ export function SignInForm({ callbackUrl, notice }: SignInFormProps) {
           defaultValue={state.email}
           aria-invalid={hasError}
           aria-describedby={hasError ? errorId : undefined}
-          className="border-border bg-surface text-ink placeholder:text-muted focus-visible:border-accent aria-invalid:border-attention min-h-11 rounded-xl border px-4 text-[15px] transition-colors"
+          className={INPUT_CLASS_NAME}
         />
         {hasError ? (
           <p id={errorId} role="alert" className="text-attention text-sm">

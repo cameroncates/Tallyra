@@ -7,11 +7,13 @@ import { EmptyState } from "@/shared/ui/empty-state";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { Expense } from "../domain/expense";
 import {
+  defaultExpenseDate,
   filterExpenses,
   groupExpenses,
   summarizeExpenses,
   type ExpenseFilter,
 } from "../domain/expense-month";
+import { AddExpenseButton, ExpenseEditorProvider } from "./expense-editor";
 import { ExpenseFilters } from "./expense-filters";
 import { ExpenseRow } from "./expense-row";
 import { ExpenseSummaryCard } from "./expense-summary-card";
@@ -72,64 +74,78 @@ export function ExpenseMonthView({
   const isFilteredEmpty = groups.due.length === 0 && groups.paid.length === 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      <MonthSwitcher
-        month={data.month}
-        currentMonth={currentMonth}
-        filter={filter}
-        locale={locale}
-      />
-
-      {isEmptyMonth ? (
-        <EmptyState
-          icon={ReceiptText}
-          title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
-          description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
-        />
-      ) : (
-        <>
-          <ExpenseSummaryCard
-            summary={summary}
-            money={money}
-            periodLabel={
-              data.month === currentMonth
-                ? "this month"
-                : `in ${formatMonthLabel(data.month, locale)}`
-            }
+    <ExpenseEditorProvider
+      currency={data.currency}
+      locale={locale}
+      defaultDate={defaultExpenseDate(data.month, today)}
+      today={today}
+    >
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <MonthSwitcher
+            month={data.month}
+            currentMonth={currentMonth}
+            filter={filter}
+            locale={locale}
           />
+          <div className="hidden md:block">
+            <AddExpenseButton placement="inline" />
+          </div>
+        </div>
 
-          <div className="flex flex-col gap-5">
-            <ExpenseFilters
-              month={data.month}
-              active={filter}
-              unpaidCount={summary.unpaidCount}
+        {isEmptyMonth ? (
+          <EmptyState
+            icon={ReceiptText}
+            title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
+            description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
+            action={<AddExpenseButton placement="inline" />}
+          />
+        ) : (
+          <>
+            <ExpenseSummaryCard
+              summary={summary}
+              money={money}
+              periodLabel={
+                data.month === currentMonth
+                  ? "this month"
+                  : `in ${formatMonthLabel(data.month, locale)}`
+              }
             />
 
-            {isFilteredEmpty ? (
-              <p className="border-border text-muted rounded-2xl border border-dashed px-4 py-10 text-center text-[15px]">
-                {FILTERED_EMPTY_MESSAGES[filter]}
-              </p>
-            ) : (
-              <>
-                <ExpenseGroup
-                  title="Still due"
-                  expenses={groups.due}
-                  today={today}
-                  money={money}
-                  dates={dates}
-                />
-                <ExpenseGroup
-                  title="Paid"
-                  expenses={groups.paid}
-                  today={today}
-                  money={money}
-                  dates={dates}
-                />
-              </>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+            <div className="flex flex-col gap-5">
+              <ExpenseFilters
+                month={data.month}
+                active={filter}
+                unpaidCount={summary.unpaidCount}
+              />
+
+              {isFilteredEmpty ? (
+                <p className="border-border text-muted rounded-2xl border border-dashed px-4 py-10 text-center text-[15px]">
+                  {FILTERED_EMPTY_MESSAGES[filter]}
+                </p>
+              ) : (
+                <>
+                  <ExpenseGroup
+                    title="Still due"
+                    expenses={groups.due}
+                    today={today}
+                    money={money}
+                    dates={dates}
+                  />
+                  <ExpenseGroup
+                    title="Paid"
+                    expenses={groups.paid}
+                    today={today}
+                    money={money}
+                    dates={dates}
+                  />
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      <AddExpenseButton placement="floating" />
+    </ExpenseEditorProvider>
   );
 }

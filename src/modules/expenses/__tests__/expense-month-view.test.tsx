@@ -1,9 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { ExpenseFilter } from "../domain/expense-month";
 import { ExpenseMonthView } from "../ui/expense-month-view";
 import { buildExpense } from "./factories";
+
+vi.mock("../application/expense-actions", () => ({
+  addExpense: vi.fn(),
+  editExpense: vi.fn(),
+  removeExpense: vi.fn(),
+}));
 
 const DECEMBER: ExpenseMonth = {
   month: "2026-12",

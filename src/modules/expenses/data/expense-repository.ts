@@ -1,7 +1,11 @@
 import "server-only";
 import type { Expense as ExpenseRow } from "@/generated/prisma/client";
 import { db } from "@/server/db";
-import { toCalendarDate, toUtcDate } from "@/shared/lib/date";
+import {
+  toCalendarDate,
+  toUtcDate,
+  type CalendarDate,
+} from "@/shared/lib/date";
 import {
   firstDayOfMonth,
   nextMonthKey,
@@ -71,4 +75,70 @@ export async function createExpense(
   });
 
   return toExpense(row);
+}
+
+/** Fields of an expense that can be changed after it was recorded. */
+export type ExpenseChanges = Omit<NewExpense, "paidOn">;
+
+/**
+ * Updates one of the user's expenses. The new payment date is derived from the stored
+ * one (kept if it was already paid), so the read and the write share a transaction.
+ * Returns null when the expense doesn't exist or belongs to someone else.
+ */
+export async function updateExpense(
+  userId: string,
+  expenseId: string,
+  changes: ExpenseChanges,
+  resolvePaidOn: (previousPaidOn: CalendarDate | null) => CalendarDate | null,
+): Promise<Expense | null> {
+  return db.$transaction(async (transaction) => {
+    const existing = await transaction.expense.findFirst({
+      where: { id: expenseId, userId },
+      select: { paidOn: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const paidOn = resolvePaidOn(
+      existing.paidOn ? toCalendarDate(existing.paidOn) : null,
+    );
+    const row = await transaction.expense.update({
+      where: { id: expenseId },
+      data: {
+        name: changes.name,
+        category: changes.category,
+        amountMinor: BigInt(changes.amountMinor),
+        date: toUtcDate(changes.date),
+        paidOn: paidOn ? toUtcDate(paidOn) : null,
+        note: changes.note,
+      },
+    });
+
+    return toExpense(row);
+  });
+}
+
+/** The user's expense, or null when it doesn't exist or belongs to someone else. */
+export async function findExpense(
+  userId: string,
+  expenseId: string,
+): Promise<Expense | null> {
+  const row = await db.expense.findFirst({ where: { id: expenseId, userId } });
+  return row ? toExpense(row) : null;
+}
+
+/**
+ * Deletes one of the user's one-off expenses; false when there was nothing to delete.
+ * A month's instance of a recurring bill is never deleted here: the bill would
+ * simply generate it again, so bills are ended instead.
+ */
+export async function deleteOneOffExpense(
+  userId: string,
+  expenseId: string,
+): Promise<boolean> {
+  const { count } = await db.expense.deleteMany({
+    where: { id: expenseId, userId, recurringExpenseId: null },
+  });
+  return count === 1;
 }

@@ -1,5 +1,6 @@
 import type { CalendarDate } from "@/shared/lib/date";
 import { sumMinorUnits } from "@/shared/lib/money";
+import { firstDayOfMonth, monthKeyOf, type MonthKey } from "@/shared/lib/month";
 import type { Expense } from "./expense";
 
 export interface ExpenseMonthSummary {
@@ -77,4 +78,12 @@ export function groupExpenses(expenses: readonly Expense[]): ExpenseGroups {
 /** An unpaid expense whose due date has passed. */
 export function isOverdue(expense: Expense, today: CalendarDate): boolean {
   return !isPaid(expense) && expense.date < today;
+}
+
+/** The date a new expense starts with: today when viewing this month, else the month's first day. */
+export function defaultExpenseDate(
+  month: MonthKey,
+  today: CalendarDate,
+): CalendarDate {
+  return monthKeyOf(today) === month ? today : firstDayOfMonth(month);
 }

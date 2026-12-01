@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   createMoneyFormatter,
   currencyMinorDigits,
+  currencySymbol,
+  countAmountCharacters,
+  formatAmountForInput,
+  formatAmountWhileTyping,
+  positionAfterAmountCharacters,
   parseMoneyInput,
   sumMinorUnits,
 } from "../money";
@@ -130,5 +135,100 @@ describe("sumMinorUnits", () => {
     expect(() =>
       sumMinorUnits([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]),
     ).toThrow(RangeError);
+  });
+});
+
+describe("currencySymbol", () => {
+  it.each([
+    ["USD", "en-US", "$"],
+    ["EUR", "de-DE", "€"],
+    ["GBP", "en-GB", "£"],
+  ])("%s in %s is %s", (currency, locale, symbol) => {
+    expect(currencySymbol(currency, locale)).toBe(symbol);
+  });
+});
+
+describe("formatAmountForInput", () => {
+  it.each([
+    [145050, "USD", "en-US", "1,450.50"],
+    [145050, "EUR", "de-DE", "1.450,50"],
+    [1700000050, "INR", "en-IN", "1,70,00,000.50"],
+    [1450, "JPY", "ja-JP", "1,450"],
+    [5, "USD", "en-US", "0.05"],
+    [500000000000001, "USD", "en-US", "5,000,000,000,000.01"],
+  ])("%i %s in %s → %s", (amountMinor, currency, locale, text) => {
+    expect(formatAmountForInput(amountMinor, { currency, locale })).toBe(text);
+  });
+
+  it("round-trips through parseMoneyInput exactly", () => {
+    const context = { currency: "EUR", locale: "de-DE" };
+    for (const amountMinor of [1, 99, 145050, 123456789]) {
+      const text = formatAmountForInput(amountMinor, context);
+      expect(parseMoneyInput(text, context)).toEqual({ ok: true, amountMinor });
+    }
+  });
+});
+
+describe("formatAmountWhileTyping", () => {
+  const US = { currency: "USD", locale: "en-US" };
+
+  it.each([
+    ["17000", US, "17,000"],
+    ["1234567.5", US, "1,234,567.5"],
+    ["1,2,3,4", US, "1,234"],
+    ["$ 12.345", US, "12.34"],
+    ["0012", US, "12"],
+    [".", US, "0."],
+    ["12.", US, "12."],
+    ["1.2.3", US, "1.23"],
+    ["abc", US, ""],
+    ["", US, ""],
+    ["1234567,5", { currency: "EUR", locale: "de-DE" }, "1.234.567,5"],
+    ["12.50", { currency: "EUR", locale: "de-DE" }, "1.250"],
+    ["1700000", { currency: "INR", locale: "en-IN" }, "17,00,000"],
+    ["17000.5", { currency: "JPY", locale: "ja-JP" }, "170,005"],
+  ])("%j → %j", (text, context, expected) => {
+    expect(formatAmountWhileTyping(text, context)).toBe(expected);
+  });
+
+  it("groups with the locale's own space in French", () => {
+    expect(
+      formatAmountWhileTyping("17000", { currency: "EUR", locale: "fr-FR" }),
+    ).toBe("17 000");
+  });
+
+  it("always produces text that reads back as the same amount", () => {
+    for (const [text, context] of [
+      ["17000", US],
+      ["1234567,5", { currency: "EUR", locale: "de-DE" }],
+      ["1700000.25", { currency: "INR", locale: "en-IN" }],
+      ["17000", { currency: "EUR", locale: "fr-FR" }],
+    ] as const) {
+      const formatted = formatAmountWhileTyping(text, context);
+      expect(parseMoneyInput(formatted, context).ok).toBe(true);
+    }
+  });
+});
+
+describe("amount field cursor", () => {
+  it("keeps the cursor after the same digits once commas are added", () => {
+    // Typing the 4th digit of "1700|" → "1,700|"
+    const count = countAmountCharacters("1700", 4, "en-US");
+    expect(positionAfterAmountCharacters("1,700", count, "en-US")).toBe(5);
+  });
+
+  it("keeps the cursor in the middle of the number", () => {
+    // "12|000" (cursor after "12") becomes "12,|000"
+    const count = countAmountCharacters("12000", 2, "en-US");
+    expect(positionAfterAmountCharacters("12,000", count, "en-US")).toBe(2);
+  });
+
+  it("counts the decimal separator as a character", () => {
+    const count = countAmountCharacters("1450,5", 5, "de-DE");
+    expect(positionAfterAmountCharacters("1.450,5", count, "de-DE")).toBe(6);
+  });
+
+  it("puts the cursor at the start for zero characters", () => {
+    expect(positionAfterAmountCharacters("1,700", 0, "en-US")).toBe(0);
   });
 });
