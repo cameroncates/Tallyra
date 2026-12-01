@@ -34,10 +34,10 @@
 
 - Don't run `pnpm build` while `pnpm dev` is running: both write to `.next`, and the dev server can end up serving stale styles. If it happens, stop the dev server, delete `.next/dev` and start it again.
 - When checking a UI change, confirm the styles actually load, not only the HTML.
+- After adding a token to `@theme` in `globals.css`, the running dev server may not generate its utility (e.g. `ease-emphasized`). Restart it the same way.
 
 ## Branches
 
 - **`main`** is the stable branch. Never push to it directly; it only changes by merging a PR.
-- Every new piece of work gets its **own branch created from the latest `main`**, focused on one task (e.g. `feat/layout`).
-- Branch names: `feat/…`, `fix/…`, `chore/…`, `test/…`, `docs/…`.
-- When the task is done, open a PR from the branch into `main`, then delete the branch after it's merged.
+- **`develop`** is the working branch. All day-to-day work is committed and pushed there.
+- When `develop` is ready to release, open a PR from `develop` into `main`. Keep `develop` after the merge.
