@@ -81,6 +81,17 @@ enum ExpenseCategory {
   health
   home
   subscriptions
+  family
+  fitness
+  education
+  childcare
+  pets
+  gifts
+  travel
+  clothing
+  personal_care
+  entertainment
+  taxes
   other
 
   @@map("expense_category")

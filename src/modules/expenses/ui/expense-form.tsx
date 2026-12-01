@@ -21,10 +21,6 @@ import {
   removeExpense,
   type ExpenseActionResult,
 } from "../application/expense-actions";
-import {
-  EXPENSE_CATEGORY_IDS,
-  expenseCategoryLabel,
-} from "../domain/categories";
 import type { Expense } from "../domain/expense";
 import {
   createExpenseInputSchema,
@@ -34,7 +30,7 @@ import {
   type ExpenseFormValues,
   type ExpenseInput,
 } from "../domain/expense-form";
-import { CategoryIcon } from "./category-icon";
+import { CategoryField } from "./category-field";
 
 interface ExpenseFormProps {
   /** The expense being edited, or null to record a new one. */
@@ -216,39 +212,20 @@ export function ExpenseForm({
         </FormField>
       </div>
 
-      <fieldset
-        aria-invalid={errors.category ? true : undefined}
-        aria-describedby={describedBy(errors.category && errorId("category"))}
-        className="flex flex-col gap-2"
-      >
-        <legend className={`${LABEL_CLASS_NAME} mb-2`}>Category</legend>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {EXPENSE_CATEGORY_IDS.map((category) => (
-            <label
-              key={category}
-              className="border-border text-ink-soft hover:bg-surface-muted has-checked:border-accent has-checked:bg-accent-soft has-checked:text-ink has-focus-visible:outline-accent flex min-h-[76px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-center text-xs leading-tight font-medium transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
-            >
-              <input
-                type="radio"
-                value={category}
-                className="sr-only"
-                {...form.register("category")}
-              />
-              <CategoryIcon category={category} size="small" />
-              {expenseCategoryLabel(category)}
-            </label>
-          ))}
-        </div>
-        {errors.category ? (
-          <p
-            id={errorId("category")}
-            role="alert"
-            className="text-attention text-sm"
-          >
-            {errors.category.message}
-          </p>
-        ) : null}
-      </fieldset>
+      <Controller
+        control={form.control}
+        name="category"
+        render={({ field }) => (
+          <CategoryField
+            name={field.name}
+            value={field.value}
+            onChange={field.onChange}
+            ref={field.ref}
+            error={errors.category?.message}
+            errorId={errorId("category")}
+          />
+        )}
+      />
 
       <label
         htmlFor={fieldId("isPaid")}

@@ -5,6 +5,7 @@ import {
   createExpense,
   listExpensesForMonth,
 } from "../data/expense-repository";
+import { EXPENSE_CATEGORY_IDS } from "../domain/categories";
 import { buildNewExpense } from "./factories";
 
 describe("expense repository", () => {
@@ -79,6 +80,18 @@ describe("expense repository", () => {
     );
 
     expect(created.amountMinor).toBe(amountMinor);
+  });
+
+  it("stores every category the app offers", async () => {
+    const user = await createTestUser();
+
+    for (const category of EXPENSE_CATEGORY_IDS) {
+      const expense = await createExpense(
+        user.id,
+        buildNewExpense({ name: category, category }),
+      );
+      expect(expense.category).toBe(category);
+    }
   });
 
   describe("database constraints", () => {

@@ -75,7 +75,7 @@ describe("createExpenseInputSchema", () => {
       "That has more decimals than your currency uses.",
     ],
     [{ category: "" }, "category", "Pick a category."],
-    [{ category: "pets" }, "category", "Pick a category."],
+    [{ category: "dragons" }, "category", "Pick a category."],
     [{ date: "" }, "date", "Pick a date."],
     [{ date: "2026-02-30" }, "date", "Pick a date."],
     [{ note: "x".repeat(501) }, "note", "Keep the note under 500 characters."],
