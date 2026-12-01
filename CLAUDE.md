@@ -74,6 +74,6 @@ Tallyra is a personal finance web app that helps people see where their money go
 
 - **Unit**: all domain logic.
 - **Component**: UI behavior.
-- **Integration**: use-cases against a real Postgres database.
+- **Integration**: use-cases and repositories against a real Postgres database (`*.integration.test.ts`, run with `pnpm test:integration`). They use the isolated `tallyra_test` schema, migrated automatically, never `public`.
 - **E2E**: the critical user journeys with Playwright.
 - CI must pass (lint, typecheck, tests, build) before merging.

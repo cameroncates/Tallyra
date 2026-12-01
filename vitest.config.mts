@@ -8,6 +8,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Integration tests need a database; they run with `pnpm test:integration`.
+    exclude: ["src/**/*.integration.test.ts", "node_modules/**"],
     css: false,
     passWithNoTests: true,
   },

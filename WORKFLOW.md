@@ -6,7 +6,7 @@
 ## Before every commit
 
 1. `pnpm lint` and `pnpm typecheck` pass.
-2. All tests pass, and new behavior has new tests.
+2. All tests pass (`pnpm test` and `pnpm test:integration`), and new behavior has new tests.
 3. Review the full diff: no leftover debug code, `console.log`, commented-out code or unrelated changes.
 4. No secrets or `.env` files are staged.
 5. If a permanent decision changed (stack, architecture, conventions), update `CLAUDE.md` in the same commit.
