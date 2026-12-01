@@ -26,6 +26,11 @@
 - Make small, focused changes: one concern per commit and per PR.
 - For domain logic, write the tests first or alongside the code.
 - Ask before adding a new dependency, and prefer what's already in the stack.
-- Commit, push or open PRs only when asked. Never commit straight to `main`.
+- Commit, push or open PRs only when asked.
 - Fix the root cause rather than the symptom, and never skip hooks or silence failing tests.
 - When something is unclear, ask instead of guessing.
+
+## Branches
+
+- **`develop`** is the working branch. All day-to-day work is committed and pushed here.
+- **`main`** is the release branch. Never push to it directly; it only changes by merging `develop` through a PR.
