@@ -180,3 +180,14 @@ export function parseMoneyInput(
 
   return { ok: true, amountMinor };
 }
+
+/** Adds amounts in minor units, refusing a total that would no longer be exact. */
+export function sumMinorUnits(amounts: Iterable<number>): number {
+  let total = 0;
+  for (const amount of amounts) {
+    assertMinorUnits(amount);
+    total += amount;
+  }
+  assertMinorUnits(total);
+  return total;
+}

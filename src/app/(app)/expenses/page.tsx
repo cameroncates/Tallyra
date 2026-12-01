@@ -1,22 +1,21 @@
 import type { Metadata } from "next";
-import { ReceiptText } from "lucide-react";
-import { EmptyState } from "@/shared/ui/empty-state";
+import { Suspense } from "react";
+import { ExpenseMonth } from "@/modules/expenses/ui/expense-month";
+import { ExpenseMonthSkeleton } from "@/modules/expenses/ui/expense-month-skeleton";
 import { PageHeader } from "@/shared/ui/page-header";
 
 export const metadata: Metadata = { title: "Expenses" };
 
-export default function ExpensesPage() {
+export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
   return (
     <>
       <PageHeader
         title="Expenses"
         description="Everything you spend, month by month."
       />
-      <EmptyState
-        icon={ReceiptText}
-        title="No expenses yet"
-        description="Log rent, bills and everyday spending. Recurring expenses will fill in each new month automatically."
-      />
+      <Suspense fallback={<ExpenseMonthSkeleton />}>
+        <ExpenseMonth searchParams={searchParams} />
+      </Suspense>
     </>
   );
 }

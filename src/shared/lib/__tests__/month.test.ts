@@ -6,6 +6,7 @@ import {
   firstDayOfMonth,
   monthKeyOf,
   nextMonthKey,
+  isMonthKey,
   previousMonthKey,
 } from "../month";
 
@@ -75,4 +76,17 @@ describe("monthKeyOf", () => {
   it("returns the month a date falls in", () => {
     expect(monthKeyOf("2026-12-31")).toBe("2026-12");
   });
+});
+
+describe("isMonthKey", () => {
+  it.each(["2026-01", "2026-12"])("accepts %s", (value) => {
+    expect(isMonthKey(value)).toBe(true);
+  });
+
+  it.each(["2026-13", "2026-1", "26-01", "", undefined, 202601])(
+    "rejects %j",
+    (value) => {
+      expect(isMonthKey(value)).toBe(false);
+    },
+  );
 });

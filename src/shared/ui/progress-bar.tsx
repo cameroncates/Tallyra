@@ -3,14 +3,23 @@ interface ProgressBarProps {
   percent: number;
   label: string;
   size?: "small" | "medium";
+  /** "inverse" is for use on an accent-colored surface. */
+  tone?: "default" | "inverse";
 }
+
+const TONE_CLASS_NAMES = {
+  default: { track: "bg-surface-muted", fill: "bg-accent" },
+  inverse: { track: "bg-on-accent/25", fill: "bg-on-accent" },
+} as const;
 
 export function ProgressBar({
   percent,
   label,
   size = "small",
+  tone = "default",
 }: ProgressBarProps) {
   const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+  const { track, fill } = TONE_CLASS_NAMES[tone];
 
   return (
     <div
@@ -19,10 +28,10 @@ export function ProgressBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={clamped}
-      className={`bg-surface-muted overflow-hidden rounded-full ${size === "medium" ? "h-2.5" : "h-2"}`}
+      className={`${track} overflow-hidden rounded-full ${size === "medium" ? "h-2.5" : "h-2"}`}
     >
       <div
-        className="bg-accent h-full rounded-full transition-[width] duration-500 ease-out"
+        className={`${fill} ease-emphasized h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none`}
         style={{ width: `${clamped}%` }}
       />
     </div>

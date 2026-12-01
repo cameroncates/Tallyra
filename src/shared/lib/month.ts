@@ -69,3 +69,7 @@ export function monthKeyOf(date: CalendarDate): MonthKey {
   parseMonthKey(monthKey);
   return monthKey;
 }
+
+export function isMonthKey(value: unknown): value is MonthKey {
+  return typeof value === "string" && MONTH_KEY_PATTERN.test(value);
+}

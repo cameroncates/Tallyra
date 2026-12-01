@@ -1,0 +1,135 @@
+import { ReceiptText } from "lucide-react";
+import type { CalendarDate } from "@/shared/lib/date";
+import { createDateFormatter, type DateFormatter } from "@/shared/lib/date";
+import { createMoneyFormatter, type MoneyFormatter } from "@/shared/lib/money";
+import { formatMonthLabel, type MonthKey } from "@/shared/lib/month";
+import { EmptyState } from "@/shared/ui/empty-state";
+import type { ExpenseMonth } from "../application/get-expense-month";
+import type { Expense } from "../domain/expense";
+import {
+  filterExpenses,
+  groupExpenses,
+  summarizeExpenses,
+  type ExpenseFilter,
+} from "../domain/expense-month";
+import { ExpenseFilters } from "./expense-filters";
+import { ExpenseRow } from "./expense-row";
+import { ExpenseSummaryCard } from "./expense-summary-card";
+import { MonthSwitcher } from "./month-switcher";
+
+const FILTERED_EMPTY_MESSAGES: Readonly<Record<ExpenseFilter, string>> = {
+  all: "Nothing here yet.",
+  unpaid: "Nothing left to pay this month.",
+  recurring: "No recurring bills this month.",
+};
+
+interface ExpenseGroupProps {
+  title: string;
+  expenses: Expense[];
+  today: CalendarDate;
+  money: MoneyFormatter;
+  dates: DateFormatter;
+}
+
+function ExpenseGroup({ title, expenses, ...rowProps }: ExpenseGroupProps) {
+  if (expenses.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h3 className="text-muted px-1 text-[13px] font-semibold">{title}</h3>
+      <ul className="flex flex-col gap-2.5">
+        {expenses.map((expense) => (
+          <ExpenseRow key={expense.id} expense={expense} {...rowProps} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface ExpenseMonthViewProps {
+  data: ExpenseMonth;
+  filter: ExpenseFilter;
+  today: CalendarDate;
+  currentMonth: MonthKey;
+  locale: string;
+}
+
+/** Pure presentation of one month. Formatters are built once here and shared by every row. */
+export function ExpenseMonthView({
+  data,
+  filter,
+  today,
+  currentMonth,
+  locale,
+}: ExpenseMonthViewProps) {
+  const money = createMoneyFormatter(data.currency, locale);
+  const dates = createDateFormatter(locale);
+  const summary = summarizeExpenses(data.expenses);
+  const groups = groupExpenses(filterExpenses(data.expenses, filter));
+  const isEmptyMonth = data.expenses.length === 0;
+  const isFilteredEmpty = groups.due.length === 0 && groups.paid.length === 0;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <MonthSwitcher
+        month={data.month}
+        currentMonth={currentMonth}
+        filter={filter}
+        locale={locale}
+      />
+
+      {isEmptyMonth ? (
+        <EmptyState
+          icon={ReceiptText}
+          title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
+          description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
+        />
+      ) : (
+        <>
+          <ExpenseSummaryCard
+            summary={summary}
+            money={money}
+            periodLabel={
+              data.month === currentMonth
+                ? "this month"
+                : `in ${formatMonthLabel(data.month, locale)}`
+            }
+          />
+
+          <div className="flex flex-col gap-5">
+            <ExpenseFilters
+              month={data.month}
+              active={filter}
+              unpaidCount={summary.unpaidCount}
+            />
+
+            {isFilteredEmpty ? (
+              <p className="border-border text-muted rounded-2xl border border-dashed px-4 py-10 text-center text-[15px]">
+                {FILTERED_EMPTY_MESSAGES[filter]}
+              </p>
+            ) : (
+              <>
+                <ExpenseGroup
+                  title="Still due"
+                  expenses={groups.due}
+                  today={today}
+                  money={money}
+                  dates={dates}
+                />
+                <ExpenseGroup
+                  title="Paid"
+                  expenses={groups.paid}
+                  today={today}
+                  money={money}
+                  dates={dates}
+                />
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

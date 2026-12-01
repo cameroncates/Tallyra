@@ -3,6 +3,7 @@ import {
   createMoneyFormatter,
   currencyMinorDigits,
   parseMoneyInput,
+  sumMinorUnits,
 } from "../money";
 
 describe("createMoneyFormatter", () => {
@@ -112,5 +113,22 @@ describe("parseMoneyInput", () => {
       ok: false,
       error: "too-precise",
     });
+  });
+});
+
+describe("sumMinorUnits", () => {
+  it("adds amounts exactly", () => {
+    expect(sumMinorUnits([145000, 21235, 9640])).toBe(175875);
+  });
+
+  it("returns zero for no amounts", () => {
+    expect(sumMinorUnits([])).toBe(0);
+  });
+
+  it("refuses fractional amounts and totals beyond the exact range", () => {
+    expect(() => sumMinorUnits([1.5])).toThrow(RangeError);
+    expect(() =>
+      sumMinorUnits([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]),
+    ).toThrow(RangeError);
   });
 });

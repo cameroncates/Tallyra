@@ -41,3 +41,17 @@ export function createDateFormatter(locale: string): DateFormatter {
 export function toCalendarDate(date: Date): CalendarDate {
   return date.toISOString().slice(0, 10);
 }
+
+/** The calendar date it is at `now` for someone in `timeZone`. */
+export function currentCalendarDate(now: Date, timeZone: string): CalendarDate {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
