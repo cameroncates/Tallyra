@@ -1,3 +1,5 @@
+import type { CalendarDate } from "./date";
+
 /** A calendar month as `YYYY-MM`, e.g. `2026-12`. */
 export type MonthKey = string;
 
@@ -48,4 +50,22 @@ export function formatMonthLabel(
     month: "long",
     ...(style === "long" ? { year: "numeric" } : {}),
   }).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+export function nextMonthKey(monthKey: MonthKey): MonthKey {
+  const { year, month } = parseMonthKey(monthKey);
+  return month === 12 ? toMonthKey(year + 1, 1) : toMonthKey(year, month + 1);
+}
+
+/** `2026-12` → `2026-12-01`. */
+export function firstDayOfMonth(monthKey: MonthKey): CalendarDate {
+  parseMonthKey(monthKey);
+  return `${monthKey}-01`;
+}
+
+/** `2026-12-15` → `2026-12`. */
+export function monthKeyOf(date: CalendarDate): MonthKey {
+  const monthKey = date.slice(0, 7);
+  parseMonthKey(monthKey);
+  return monthKey;
 }

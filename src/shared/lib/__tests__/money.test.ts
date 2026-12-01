@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createMoneyFormatter } from "../money";
+import {
+  createMoneyFormatter,
+  currencyMinorDigits,
+  parseMoneyInput,
+} from "../money";
 
 describe("createMoneyFormatter", () => {
   const usd = createMoneyFormatter("USD", "en-US");
@@ -32,5 +36,81 @@ describe("createMoneyFormatter", () => {
   it("rejects amounts that are not whole minor units", () => {
     expect(() => usd.format(10.5)).toThrow(RangeError);
     expect(() => usd.formatShort(Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe("currencyMinorDigits", () => {
+  it.each([
+    ["USD", 2],
+    ["EUR", 2],
+    ["JPY", 0],
+    ["KWD", 3],
+  ])("%s has %i minor digits", (currency, digits) => {
+    expect(currencyMinorDigits(currency)).toBe(digits);
+  });
+});
+
+describe("parseMoneyInput", () => {
+  const US = { currency: "USD", locale: "en-US" };
+  const GERMANY = { currency: "EUR", locale: "de-DE" };
+  const INDIA = { currency: "INR", locale: "en-IN" };
+  const JAPAN = { currency: "JPY", locale: "ja-JP" };
+  const FRANCE = { currency: "EUR", locale: "fr-FR" };
+
+  it.each([
+    ["1450", US, 145000],
+    ["1,450.50", US, 145050],
+    ["$1,450.5", US, 145050],
+    ["  96.40 ", US, 9640],
+    ["0.05", US, 5],
+    [".50", US, 50],
+    ["12.", US, 1200],
+    ["USD 1,234,567.89", US, 123456789],
+    ["1.450,50", GERMANY, 145050],
+    ["1450,5 €", GERMANY, 145050],
+    ["12,5", GERMANY, 1250],
+    ["1,45,000.75", INDIA, 14500075],
+    ["1,450", JAPAN, 1450],
+    ["1 450,50", FRANCE, 145050],
+    ["1\u202f450,50", FRANCE, 145050],
+  ])("reads %j as %s minor units", (input, context, amountMinor) => {
+    expect(parseMoneyInput(input, context)).toEqual({ ok: true, amountMinor });
+  });
+
+  it("never loses a cent to floating point", () => {
+    // 0.1 + 0.2 style traps: 1.15 * 100 is 114.99999999999999 in floating point.
+    expect(parseMoneyInput("1.15", US)).toEqual({ ok: true, amountMinor: 115 });
+    expect(parseMoneyInput("4.35", US)).toEqual({ ok: true, amountMinor: 435 });
+  });
+
+  it.each([
+    ["", "empty"],
+    ["   ", "empty"],
+    ["-5", "not-positive"],
+    ["0", "not-positive"],
+    ["0.00", "not-positive"],
+    ["abc", "invalid"],
+    ["1.2.3", "invalid"],
+    ["12a", "invalid"],
+    ["1,45", "invalid"],
+    ["1.005", "too-precise"],
+    ["99999999999999999", "too-large"],
+  ] as const)("rejects %j as %s", (input, error) => {
+    expect(parseMoneyInput(input, US)).toEqual({ ok: false, error });
+  });
+
+  it("rejects a separator in the wrong place instead of guessing", () => {
+    // In German "." groups thousands, so "12.50" is a typo, not 1,250 €.
+    expect(parseMoneyInput("12.50", GERMANY)).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+  });
+
+  it("rejects decimals for a currency without minor units", () => {
+    expect(parseMoneyInput("1450.5", JAPAN)).toEqual({
+      ok: false,
+      error: "too-precise",
+    });
   });
 });

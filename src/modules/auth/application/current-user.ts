@@ -9,6 +9,8 @@ export interface CurrentUser {
   name: string | null;
   email: string;
   image: string | null;
+  /** ISO 4217 code every amount of this user is recorded in. */
+  currency: string;
 }
 
 /**
@@ -30,6 +32,7 @@ async function findCurrentUser(): Promise<CurrentUser | null> {
     name: user.name ?? null,
     email: user.email,
     image: user.image ?? null,
+    currency: user.currency,
   };
 }
 

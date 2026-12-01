@@ -3,6 +3,9 @@ import {
   currentMonthKey,
   formatMonthLabel,
   parseMonthKey,
+  firstDayOfMonth,
+  monthKeyOf,
+  nextMonthKey,
   previousMonthKey,
 } from "../month";
 
@@ -45,5 +48,31 @@ describe("formatMonthLabel", () => {
 
   it("formats the month alone", () => {
     expect(formatMonthLabel("2026-11", "en-US", "monthOnly")).toBe("November");
+  });
+});
+
+describe("nextMonthKey", () => {
+  it("moves to the following month", () => {
+    expect(nextMonthKey("2026-07")).toBe("2026-08");
+  });
+
+  it("rolls over into the next year", () => {
+    expect(nextMonthKey("2026-12")).toBe("2027-01");
+  });
+});
+
+describe("firstDayOfMonth", () => {
+  it("returns the first calendar day", () => {
+    expect(firstDayOfMonth("2026-02")).toBe("2026-02-01");
+  });
+
+  it("rejects an invalid month", () => {
+    expect(() => firstDayOfMonth("2026-13")).toThrow(RangeError);
+  });
+});
+
+describe("monthKeyOf", () => {
+  it("returns the month a date falls in", () => {
+    expect(monthKeyOf("2026-12-31")).toBe("2026-12");
   });
 });

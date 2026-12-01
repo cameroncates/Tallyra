@@ -1,18 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { CurrentUser } from "../application/current-user";
 import { UserMenuView } from "../ui/user-menu";
+import { buildCurrentUser } from "./factories";
 
 vi.mock("../application/actions", () => ({ signOutOfTallyra: vi.fn() }));
 vi.mock("../application/current-user", () => ({ getCurrentUser: vi.fn() }));
 
-const NAMED_USER: CurrentUser = {
-  id: "user_1",
-  name: "Sam Rivera",
-  email: "sam@example.com",
-  image: null,
-};
+const NAMED_USER = buildCurrentUser();
 
 const PLACEMENTS = ["sidebar", "header"] as const;
 

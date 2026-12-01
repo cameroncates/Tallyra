@@ -8,7 +8,8 @@ export interface DateFormatter {
   formatShort(date: CalendarDate): string;
 }
 
-function toUtcDate(date: CalendarDate): Date {
+/** `2026-12-01` → a `Date` at UTC midnight, the form Postgres `date` columns use. */
+export function toUtcDate(date: CalendarDate): Date {
   const match = CALENDAR_DATE_PATTERN.exec(date);
   if (!match) {
     throw new RangeError(
@@ -34,4 +35,9 @@ export function createDateFormatter(locale: string): DateFormatter {
   return {
     formatShort: (date) => short.format(toUtcDate(date)),
   };
+}
+
+/** A `Date` from a Postgres `date` column (UTC midnight) → `2026-12-01`. */
+export function toCalendarDate(date: Date): CalendarDate {
+  return date.toISOString().slice(0, 10);
 }

@@ -15,11 +15,15 @@ model User {
   email         String    @unique
   emailVerified DateTime? @map("email_verified")
   image         String?
+  /// ISO 4217 code, detected from the region at sign-up and changeable in settings.
+  currency      String    @default("USD") @db.Char(3)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  accounts Account[]
-  sessions Session[]
+  accounts          Account[]
+  sessions          Session[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
 
   @@map("users")
 }
@@ -62,4 +66,78 @@ model VerificationToken {
 
   @@id([identifier, token])
   @@map("verification_tokens")
+}
+
+// Expenses. Values mirror EXPENSE_CATEGORIES in src/modules/expenses/domain/categories.ts.
+enum ExpenseCategory {
+  housing
+  utilities
+  internet
+  loans
+  insurance
+  groceries
+  dining
+  transport
+  health
+  home
+  subscriptions
+  other
+
+  @@map("expense_category")
+}
+
+/// One expense in one month: a one-off purchase, or a month's instance of a recurring bill.
+model Expense {
+  id          String          @id @default(cuid())
+  userId      String          @map("user_id")
+  name        String          @db.VarChar(80)
+  category    ExpenseCategory
+  /// Integer minor units (cents). BigInt so large amounts in small-unit currencies fit.
+  amountMinor BigInt          @map("amount_minor")
+  /// When it was spent, or when the bill is due.
+  date        DateTime        @db.Date
+  /// Null while unpaid.
+  paidOn      DateTime?       @map("paid_on") @db.Date
+  note        String?         @db.VarChar(500)
+
+  recurringExpenseId String?   @map("recurring_expense_id")
+  /// First day of the month this instance was generated for; keeps generation idempotent
+  /// even if the instance's own date is later edited.
+  recurringPeriod    DateTime? @map("recurring_period") @db.Date
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Ending or deleting a bill keeps its past months for history and taxes.
+  recurringExpense RecurringExpense? @relation(fields: [recurringExpenseId], references: [id], onDelete: SetNull)
+
+  @@unique([recurringExpenseId, recurringPeriod])
+  @@index([userId, date])
+  @@map("expenses")
+}
+
+/// A monthly bill set up once; an Expense is generated from it for every month it covers.
+model RecurringExpense {
+  id          String          @id @default(cuid())
+  userId      String          @map("user_id")
+  name        String          @db.VarChar(80)
+  category    ExpenseCategory
+  amountMinor BigInt          @map("amount_minor")
+  /// 1–31; in shorter months the bill falls on the last day.
+  dayOfMonth  Int             @map("day_of_month") @db.SmallInt
+  /// First day of the first month it applies to.
+  startsOn    DateTime        @map("starts_on") @db.Date
+  /// First day of the last month it applies to; null while ongoing.
+  endsOn      DateTime?       @map("ends_on") @db.Date
+  note        String?         @db.VarChar(500)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@index([userId])
+  @@map("recurring_expenses")
 }

@@ -1,0 +1,15 @@
+import type { NewExpense } from "../domain/expense";
+
+export function buildNewExpense(
+  overrides: Partial<NewExpense> = {},
+): NewExpense {
+  return {
+    name: "Groceries",
+    category: "groceries",
+    amountMinor: 21235,
+    date: "2026-12-01",
+    paidOn: "2026-12-01",
+    note: null,
+    ...overrides,
+  };
+}
