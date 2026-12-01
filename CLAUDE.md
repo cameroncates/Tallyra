@@ -20,6 +20,14 @@ Tallyra is a personal finance web app that helps people see where their money go
 - **The numbers are always right.** Money math is exact and totals always reconcile.
 - **Everything is a module.** New features are added over time as independent modules.
 
+### Design language
+
+- Calm and warm: an off-white canvas with white cards in light mode, and deep charcoal in dark mode. Both modes are first-class.
+- **Teal** is the one accent, used for primary actions, progress and "good" states. **Amber** is used only for things that need attention (unpaid, behind plan, withdrawals).
+- **Space Grotesk** for headings and numbers, **Inter** for everything else. Amounts use tabular figures.
+- Rounded cards, generous spacing, 44px minimum touch targets. Sidebar on desktop, bottom tab bar on phones.
+- Colors come only from the semantic tokens in `src/app/globals.css` (`bg-surface`, `text-muted`, `text-accent`…), never raw hex values in components.
+
 ## Tech Stack
 
 - **TypeScript** (strict), **Next.js** (App Router), React
@@ -39,6 +47,14 @@ Tallyra is a personal finance web app that helps people see where their money go
 - Every query is scoped to the signed-in user's `userId`.
 - **Money is stored as integers in minor units** (e.g. cents), with fields named `amountMinor`. Never use floating point for money.
 - Every multi-step write runs in a DB transaction.
+
+### Rendering
+
+- Pages are Server Components by default and do as much work as possible on the server.
+- Persistent UI (sidebar, top bar, tab bar) lives in **layouts**, which render once and stay mounted across navigations. Only the page content changes.
+- Client Components are **small leaves**. Anything that depends on the route, state or browser APIs is isolated in the smallest possible component (e.g. `NavLink`), so updates never re-render the surrounding tree.
+- Static data (navigation, config) is defined once at module level, never rebuilt during render.
+- Prefer CSS for animation and styling states (e.g. `aria-[current=page]:`); use JavaScript only when CSS can't do it.
 
 ## Coding Conventions
 
