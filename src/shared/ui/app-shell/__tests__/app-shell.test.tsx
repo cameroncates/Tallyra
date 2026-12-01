@@ -57,6 +57,20 @@ describe("AppShell", () => {
     }
   });
 
+  it("places account UI supplied by the layout in the sidebar and the phone header", () => {
+    render(
+      <AppShell
+        sidebarFooter={<p>Sidebar account</p>}
+        headerActions={<p>Header account</p>}
+      >
+        <p>Page content</p>
+      </AppShell>,
+    );
+
+    expect(screen.getByText("Sidebar account").closest("aside")).not.toBeNull();
+    expect(screen.getByText("Header account").closest("header")).not.toBeNull();
+  });
+
   it("marks only the active section as the current page", () => {
     renderShell();
 

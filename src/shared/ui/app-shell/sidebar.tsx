@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   PRIMARY_NAVIGATION,
   SECONDARY_NAVIGATION,
@@ -25,8 +26,8 @@ function SidebarLinks({ items }: { items: readonly NavigationItem[] }) {
   );
 }
 
-/** Desktop navigation (md and up). */
-export function Sidebar() {
+/** Desktop navigation (md and up). `footer` holds account UI supplied by the layout. */
+export function Sidebar({ footer }: { footer?: ReactNode }) {
   return (
     <aside className="border-border bg-surface sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-7 border-r px-5 py-7 md:flex">
       <Link
@@ -44,6 +45,8 @@ export function Sidebar() {
       <nav aria-label="Account" className="mt-auto">
         <SidebarLinks items={SECONDARY_NAVIGATION} />
       </nav>
+
+      {footer}
     </aside>
   );
 }

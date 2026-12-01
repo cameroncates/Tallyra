@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCw, TriangleAlert } from "lucide-react";
+import { Button } from "@/shared/ui/button";
 
 export default function AppError({
   retry,
@@ -25,14 +26,10 @@ export default function AppError({
           again.
         </p>
       </div>
-      <button
-        type="button"
-        onClick={() => retry()}
-        className="bg-accent text-on-accent hover:bg-accent-hover flex h-11 items-center gap-2 rounded-xl px-5 text-[15px] font-semibold transition-colors"
-      >
+      <Button onClick={() => retry()}>
         <RotateCw className="size-4" aria-hidden="true" />
         Try again
-      </button>
+      </Button>
     </section>
   );
 }

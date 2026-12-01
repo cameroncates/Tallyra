@@ -44,7 +44,7 @@ Tallyra is a personal finance web app that helps people see where their money go
 - **domain**: pure TypeScript business logic. It doesn't import Next, Prisma or React.
 - **application**: use-cases and server actions. They validate input with Zod, then authenticate, then authorize, and only then do the work.
 - **data**: the only layer that talks to Prisma.
-- Every query is scoped to the signed-in user's `userId`.
+- Every query is scoped to the signed-in user's `userId`, taken from `getCurrentUser()` (`src/modules/auth`), the only place the session is verified. `src/proxy.ts` only does a fast, optimistic cookie check.
 - **Money is stored as integers in minor units** (e.g. cents), with fields named `amountMinor`. Never use floating point for money.
 - Every multi-step write runs in a DB transaction.
 

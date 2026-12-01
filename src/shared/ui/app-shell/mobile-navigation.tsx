@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   PRIMARY_NAVIGATION,
   SECONDARY_NAVIGATION,
@@ -6,8 +7,11 @@ import {
 import { Logo } from "@/shared/ui/logo";
 import { NavLink } from "./nav-link";
 
-/** Top bar on phones: brand plus the secondary items (e.g. Settings) as icon buttons. */
-export function MobileHeader() {
+/**
+ * Top bar on phones: brand, the secondary items (e.g. Settings) as icon buttons,
+ * and `actions` (account UI) supplied by the layout.
+ */
+export function MobileHeader({ actions }: { actions?: ReactNode }) {
   return (
     <header className="border-border bg-surface/90 sticky top-0 z-20 flex h-16 items-center justify-between border-b px-4 backdrop-blur-md md:hidden">
       <Link href="/" aria-label="Tallyra home" className="rounded-[10px]">
@@ -25,6 +29,7 @@ export function MobileHeader() {
             <Icon className="size-5" aria-hidden="true" />
           </NavLink>
         ))}
+        {actions}
       </nav>
     </header>
   );

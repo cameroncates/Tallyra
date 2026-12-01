@@ -73,7 +73,9 @@
   --font-display:
     var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
 
-  --animate-page-enter: page-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Motion presets: one easing curve for every transition in the app. */
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-page-enter: page-enter 260ms var(--ease-emphasized) both;
 }
 
 @keyframes page-enter {

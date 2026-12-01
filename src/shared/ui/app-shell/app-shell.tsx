@@ -7,7 +7,19 @@ import { Sidebar } from "./sidebar";
  * It is a Server Component rendered from a layout, so it stays mounted across navigations;
  * only `children` (the page) changes.
  */
-export function AppShell({ children }: { children: ReactNode }) {
+interface AppShellProps {
+  children: ReactNode;
+  /** Account UI at the bottom of the desktop sidebar. */
+  sidebarFooter?: ReactNode;
+  /** Account UI in the phone top bar. */
+  headerActions?: ReactNode;
+}
+
+export function AppShell({
+  children,
+  sidebarFooter,
+  headerActions,
+}: AppShellProps) {
   return (
     <div className="flex min-h-dvh">
       <a
@@ -17,10 +29,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <Sidebar />
+      <Sidebar footer={sidebarFooter} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <MobileHeader />
+        <MobileHeader actions={headerActions} />
         <main
           id="main-content"
           className="flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12"
