@@ -30,6 +30,11 @@
 - Fix the root cause rather than the symptom, and never skip hooks or silence failing tests.
 - When something is unclear, ask instead of guessing.
 
+## Local development
+
+- Don't run `pnpm build` while `pnpm dev` is running: both write to `.next`, and the dev server can end up serving stale styles. If it happens, stop the dev server, delete `.next/dev` and start it again.
+- When checking a UI change, confirm the styles actually load, not only the HTML.
+
 ## Branches
 
 - **`main`** is the stable branch. Never push to it directly; it only changes by merging a PR.
