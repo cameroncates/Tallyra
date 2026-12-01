@@ -241,6 +241,19 @@ describe("expense editor", () => {
     expect(amount).toHaveValue("17,000.5");
   });
 
+  it("doesn't open the calendar when the date's label is clicked", async () => {
+    renderEditor();
+    const dialog = await openNewExpense();
+
+    await userEvent.click(within(dialog).getByText("Due date"));
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Due date Sun, Dec 13, 2026",
+      }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("picks the date from the calendar", async () => {
     addExpenseMock.mockResolvedValue({ ok: true });
     renderEditor();

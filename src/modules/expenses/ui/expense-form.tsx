@@ -192,7 +192,6 @@ export function ExpenseForm({
 
         <FormField
           label="Due date"
-          htmlFor={fieldId("date")}
           labelId={`${fieldId("date")}-label`}
           errorId={errorId("date")}
           error={errors.date?.message}

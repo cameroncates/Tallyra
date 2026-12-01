@@ -14,18 +14,24 @@ export function describedBy(
   return present.length > 0 ? present.join(" ") : undefined;
 }
 
-interface FormFieldProps {
+/**
+ * Either a real `<label>` linked to an input (clicking it focuses the input), or, for
+ * controls that are buttons (see `DateField`), plain text the control references through
+ * `aria-labelledby`, so clicking the label doesn't press the button.
+ */
+type FormFieldLabelling =
+  | { htmlFor: string; labelId?: string }
+  | { htmlFor?: undefined; labelId: string };
+
+type FormFieldProps = FormFieldLabelling & {
   label: string;
-  htmlFor: string;
-  /** Lets a control be labelled by the label plus its own text (see `DateField`). */
-  labelId?: string;
   /** Id for the error message, referenced by the control's `aria-describedby`. */
   errorId: string;
   error?: string;
   hint?: ReactNode;
   hintId?: string;
   children: ReactNode;
-}
+};
 
 /** A label, a control and its error message, laid out consistently. */
 export function FormField({
@@ -40,9 +46,15 @@ export function FormField({
 }: FormFieldProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label id={labelId} htmlFor={htmlFor} className={LABEL_CLASS_NAME}>
-        {label}
-      </label>
+      {htmlFor ? (
+        <label id={labelId} htmlFor={htmlFor} className={LABEL_CLASS_NAME}>
+          {label}
+        </label>
+      ) : (
+        <span id={labelId} className={LABEL_CLASS_NAME}>
+          {label}
+        </span>
+      )}
       {children}
       {hint ? (
         <p id={hintId} className="text-muted text-[13px]">
