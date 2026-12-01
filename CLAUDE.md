@@ -4,6 +4,7 @@
 > It holds only important, permanent information. Day-to-day working rules live in `WORKFLOW.md`, which is imported below.
 
 @WORKFLOW.md
+@AGENTS.md
 
 ## Purpose
 
@@ -42,7 +43,7 @@ Tallyra is a personal finance web app that helps people see where their money go
 ## Coding Conventions
 
 - TypeScript `strict`. Don't use `any`.
-- Prefer small, pure functions. Use clear, fully spelled-out names. Comments explain *why*, not *what*.
+- Prefer small, pure functions. Use clear, fully spelled-out names. Comments explain _why_, not _what_.
 - Naming: files in `kebab-case`, components in `PascalCase`, functions and variables in `camelCase`, constants in `SCREAMING_SNAKE_CASE`, Zod schemas end with `Schema`.
 - Server Components by default. Add `"use client"` only when a component needs interactivity.
 - Every async view has a loading, an empty and an error state.
