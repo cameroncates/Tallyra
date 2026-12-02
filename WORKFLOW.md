@@ -35,6 +35,7 @@
 - Don't run `pnpm build` while `pnpm dev` is running: both write to `.next`, and the dev server can end up serving stale styles. If it happens, stop the dev server, delete `.next/dev` and start it again.
 - When checking a UI change, confirm the styles actually load, not only the HTML.
 - After adding a token to `@theme` in `globals.css`, the running dev server may not generate its utility (e.g. `ease-emphasized`). Restart it the same way.
+- Check floating UI (popovers, dialogs, sheets) in a real browser too: jsdom applies no CSS, so tests can't catch a panel that's hidden, misplaced or blocking clicks.
 - After a migration or `prisma generate`, restart the dev server: it keeps one Prisma client across reloads, and that client doesn't know about new tables.
 
 ## Branches

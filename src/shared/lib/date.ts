@@ -172,3 +172,16 @@ export function addMonths(date: CalendarDate, months: number): CalendarDate {
   target.setUTCDate(Math.min(start.getUTCDate(), daysInTargetMonth));
   return toCalendarDate(target);
 }
+
+const ORDINAL_RULES = new Intl.PluralRules("en", { type: "ordinal" });
+const ORDINAL_SUFFIXES: Readonly<Record<string, string>> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+  other: "th",
+};
+
+/** A day of the month as an English ordinal: 1 → "1st", 22 → "22nd", 13 → "13th". */
+export function formatOrdinalDay(day: number): string {
+  return `${day}${ORDINAL_SUFFIXES[ORDINAL_RULES.select(day)] ?? "th"}`;
+}

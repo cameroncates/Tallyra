@@ -45,7 +45,17 @@ describe("createExpenseInputSchema", () => {
       date: "2026-12-01",
       isPaid: true,
       note: "Winter rate",
+      repeatMonthly: false,
+      applyTo: "thisMonth",
     });
+  });
+
+  it("carries the recurring options through", () => {
+    expect(
+      createExpenseInputSchema(USD).parse(
+        buildFormValues({ repeatMonthly: true, applyTo: "futureMonths" }),
+      ),
+    ).toMatchObject({ repeatMonthly: true, applyTo: "futureMonths" });
   });
 
   it("stores an empty note as no note", () => {

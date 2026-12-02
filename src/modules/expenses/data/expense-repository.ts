@@ -1,5 +1,4 @@
 import "server-only";
-import type { Expense as ExpenseRow } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import {
   toCalendarDate,
@@ -12,34 +11,9 @@ import {
   type MonthKey,
 } from "@/shared/lib/month";
 import type { Expense, NewExpense } from "../domain/expense";
+import { expenseColumns, toExpense } from "./expense-mappers";
 
-/** BigInt column → number, refusing anything that wouldn't be exact. */
-function toAmountMinor(value: bigint): number {
-  const amountMinor = Number(value);
-  if (!Number.isSafeInteger(amountMinor)) {
-    throw new RangeError(
-      `Stored amount ${value} exceeds the safe integer range`,
-    );
-  }
-  return amountMinor;
-}
-
-function toExpense(row: ExpenseRow): Expense {
-  return {
-    id: row.id,
-    name: row.name,
-    // The Prisma enum and the domain ids are the same set; the compiler checks it here
-    // and in `createExpense`, so adding a category to only one side fails the build.
-    category: row.category,
-    amountMinor: toAmountMinor(row.amountMinor),
-    date: toCalendarDate(row.date),
-    paidOn: row.paidOn ? toCalendarDate(row.paidOn) : null,
-    note: row.note,
-    recurringExpenseId: row.recurringExpenseId,
-  };
-}
-
-/** The user's expenses dated in `month`, oldest first. */
+/** The user's expenses dated in `month`, oldest first, leaving out deleted ones. */
 export async function listExpensesForMonth(
   userId: string,
   month: MonthKey,
@@ -47,6 +21,7 @@ export async function listExpensesForMonth(
   const rows = await db.expense.findMany({
     where: {
       userId,
+      deletionId: null,
       date: {
         gte: toUtcDate(firstDayOfMonth(month)),
         lt: toUtcDate(firstDayOfMonth(nextMonthKey(month))),
@@ -63,15 +38,7 @@ export async function createExpense(
   expense: NewExpense,
 ): Promise<Expense> {
   const row = await db.expense.create({
-    data: {
-      userId,
-      name: expense.name,
-      category: expense.category,
-      amountMinor: BigInt(expense.amountMinor),
-      date: toUtcDate(expense.date),
-      paidOn: expense.paidOn ? toUtcDate(expense.paidOn) : null,
-      note: expense.note,
-    },
+    data: { userId, ...expenseColumns(expense) },
   });
 
   return toExpense(row);
@@ -93,7 +60,7 @@ export async function updateExpense(
 ): Promise<Expense | null> {
   return db.$transaction(async (transaction) => {
     const existing = await transaction.expense.findFirst({
-      where: { id: expenseId, userId },
+      where: { id: expenseId, userId, deletionId: null },
       select: { paidOn: true },
     });
     if (!existing) {
@@ -124,21 +91,39 @@ export async function findExpense(
   userId: string,
   expenseId: string,
 ): Promise<Expense | null> {
-  const row = await db.expense.findFirst({ where: { id: expenseId, userId } });
+  const row = await db.expense.findFirst({
+    where: { id: expenseId, userId, deletionId: null },
+  });
   return row ? toExpense(row) : null;
 }
 
 /**
- * Deletes one of the user's one-off expenses; false when there was nothing to delete.
- * A month's instance of a recurring bill is never deleted here: the bill would
- * simply generate it again, so bills are ended instead.
+ * Marks one of the user's unpaid expenses as paid. An expense that is already paid
+ * keeps its payment date, so a double click can't change it. Returns null when there
+ * is no such expense of theirs.
  */
-export async function deleteOneOffExpense(
+export async function markExpensePaid(
   userId: string,
   expenseId: string,
-): Promise<boolean> {
-  const { count } = await db.expense.deleteMany({
-    where: { id: expenseId, userId, recurringExpenseId: null },
+  resolvePaidOn: (date: CalendarDate) => CalendarDate,
+): Promise<Expense | null> {
+  return db.$transaction(async (transaction) => {
+    const existing = await transaction.expense.findFirst({
+      where: { id: expenseId, userId, deletionId: null },
+    });
+    if (!existing) {
+      return null;
+    }
+    if (existing.paidOn) {
+      return toExpense(existing);
+    }
+
+    const row = await transaction.expense.update({
+      where: { id: expenseId },
+      data: {
+        paidOn: toUtcDate(resolvePaidOn(toCalendarDate(existing.date))),
+      },
+    });
+    return toExpense(row);
   });
-  return count === 1;
 }

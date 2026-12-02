@@ -3,9 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Repeat, Trash2 } from "lucide-react";
 import { useId, useMemo, useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import type { CalendarDate } from "@/shared/lib/date";
 import { formatAmountForInput } from "@/shared/lib/money";
+import { formatMonthLabel, monthKeyOf } from "@/shared/lib/month";
 import { Button } from "@/shared/ui/button";
 import { DateField } from "@/shared/ui/date-field";
 import {
@@ -15,10 +16,13 @@ import {
   LABEL_CLASS_NAME,
 } from "@/shared/ui/form-field";
 import { MoneyInput } from "@/shared/ui/money-input";
+import { Switch } from "@/shared/ui/switch";
+import { useToast } from "@/shared/ui/toast";
 import {
   addExpense,
   editExpense,
   removeExpense,
+  undoRemoveExpense,
   type ExpenseActionResult,
 } from "../application/expense-actions";
 import type { Expense } from "../domain/expense";
@@ -30,7 +34,32 @@ import {
   type ExpenseFormValues,
   type ExpenseInput,
 } from "../domain/expense-form";
+import {
+  describeMonthlySchedule,
+  RECURRING_SCOPES,
+  type RecurringScope,
+} from "../domain/recurring-expense";
 import { CategoryField } from "./category-field";
+import { DeleteBillMonths } from "./delete-bill-months";
+
+function deletedMessage(
+  name: string,
+  scope: RecurringScope,
+  isRecurring: boolean,
+  month: string,
+): string {
+  if (!isRecurring) {
+    return `“${name}” deleted`;
+  }
+  return scope === "futureMonths"
+    ? `“${name}” deleted from ${month} on`
+    : `“${name}” deleted for ${month}`;
+}
+
+const EDIT_SCOPE_LABELS: Readonly<Record<RecurringScope, string>> = {
+  thisMonth: "This month only",
+  futureMonths: "This and future months",
+};
 
 interface ExpenseFormProps {
   /** The expense being edited, or null to record a new one. */
@@ -56,6 +85,7 @@ function initialValues(
       date: defaultDate,
       isPaid: true,
       note: "",
+      repeatMonthly: false,
     };
   }
 
@@ -66,6 +96,7 @@ function initialValues(
     date: expense.date,
     isPaid: expense.paidOn !== null,
     note: expense.note ?? "",
+    applyTo: "thisMonth",
   };
 }
 
@@ -85,15 +116,19 @@ export function ExpenseForm({
     reValidateMode: "onChange",
   });
   const { errors } = form.formState;
+  // Watched on their own so only the hints that depend on them re-render.
+  const [date, applyTo] = useWatch({
+    control: form.control,
+    name: ["date", "applyTo"],
+  });
 
   const [isPending, startTransition] = useTransition();
   const [formError, setFormError] = useState<string | null>(null);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const showToast = useToast();
 
   const formId = useId();
   const fieldId = (field: ExpenseFormField) => `${formId}-${field}`;
   const errorId = (field: ExpenseFormField) => `${formId}-${field}-error`;
-  const paidHintId = `${formId}-isPaid-hint`;
 
   function applyResult(result: ExpenseActionResult) {
     if (result.ok) {
@@ -119,24 +154,53 @@ export function ExpenseForm({
     });
   });
 
-  function handleDelete() {
+  const isRecurringInstance = expense?.recurringExpenseId != null;
+  const expenseMonthLabel = expense
+    ? formatMonthLabel(monthKeyOf(expense.date), locale)
+    : "";
+
+  /**
+   * Deletes straight away (no "are you sure?"): it goes to Recently deleted, and the
+   * toast offers Undo. A bill's month first asks which months, in a floating panel.
+   */
+  function handleDelete(scope: RecurringScope) {
     if (!expense) {
       return;
     }
     setFormError(null);
     startTransition(async () => {
-      applyResult(await removeExpense(expense.id));
+      const result = await removeExpense(expense.id, scope);
+      if (!result.ok) {
+        setFormError(result.formError);
+        return;
+      }
+      onDone();
+      showToast({
+        message: deletedMessage(
+          expense.name,
+          scope,
+          isRecurringInstance,
+          expenseMonthLabel,
+        ),
+        action: {
+          label: "Undo",
+          onAction: async () => {
+            const undone = await undoRemoveExpense(result.deletionId);
+            if (!undone.ok) {
+              showToast({ message: undone.formError ?? "Couldn't undo that." });
+            }
+          },
+        },
+      });
     });
   }
-
-  const isRecurringInstance = expense?.recurringExpenseId != null;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
       {isRecurringInstance ? (
         <p className="bg-surface-muted text-ink-soft flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px]">
           <Repeat className="size-4 shrink-0" aria-hidden="true" />
-          Part of a recurring bill. Changes here apply to this month only.
+          Part of a monthly bill.
         </p>
       ) : null}
 
@@ -227,29 +291,54 @@ export function ExpenseForm({
         )}
       />
 
-      <label
-        htmlFor={fieldId("isPaid")}
-        className="border-border flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3"
-      >
-        <span className="flex flex-col">
-          <span className={LABEL_CLASS_NAME}>Paid</span>
-          <span id={paidHintId} className="text-muted text-[13px]">
-            Turn off for a bill you still have to pay.
-          </span>
-        </span>
-        <input
-          id={fieldId("isPaid")}
-          type="checkbox"
-          role="switch"
-          aria-describedby={paidHintId}
-          className="peer sr-only"
-          {...form.register("isPaid")}
+      <Switch
+        id={fieldId("isPaid")}
+        label="Paid"
+        hint="Turn off for a bill you still have to pay."
+        {...form.register("isPaid")}
+      />
+
+      {expense ? null : (
+        <Switch
+          id={fieldId("repeatMonthly")}
+          label="Repeat monthly"
+          hint={
+            date
+              ? describeMonthlySchedule(date, locale)
+              : "Comes back every month."
+          }
+          {...form.register("repeatMonthly")}
         />
-        <span
-          aria-hidden="true"
-          className="bg-surface-muted peer-checked:bg-accent peer-focus-visible:outline-accent after:bg-surface relative h-7 w-12 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:shadow after:transition-transform peer-checked:after:translate-x-5 motion-reduce:after:transition-none"
-        />
-      </label>
+      )}
+
+      {isRecurringInstance ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className={`${LABEL_CLASS_NAME} mb-2`}>
+            Apply changes to
+          </legend>
+          <div className="bg-surface-muted grid grid-cols-2 gap-1 rounded-xl p-1">
+            {RECURRING_SCOPES.map((scope) => (
+              <label
+                key={scope}
+                className="text-ink-soft has-checked:bg-surface has-checked:text-ink has-focus-visible:outline-accent flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-3 text-center text-sm font-medium transition-colors has-checked:shadow-sm has-focus-visible:outline-2"
+              >
+                <input
+                  type="radio"
+                  value={scope}
+                  className="sr-only"
+                  {...form.register("applyTo")}
+                />
+                {EDIT_SCOPE_LABELS[scope]}
+              </label>
+            ))}
+          </div>
+          <p className="text-muted text-[13px]">
+            {applyTo === "futureMonths"
+              ? `Also updates the bill and its unpaid months after ${expenseMonthLabel}. Paid months stay as they are.`
+              : "Only this month changes; the bill stays as it is."}
+          </p>
+        </fieldset>
+      ) : null}
 
       <FormField
         label="Note"
@@ -279,37 +368,22 @@ export function ExpenseForm({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        {expense && !isRecurringInstance ? (
-          isConfirmingDelete ? (
-            <div className="flex items-center gap-2">
-              <span className="text-ink text-sm font-medium">Delete it?</span>
-              <Button
-                variant="ghost"
-                onClick={() => setIsConfirmingDelete(false)}
-                disabled={isPending}
-              >
-                Keep
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={handleDelete}
-                disabled={isPending}
-                className="text-attention"
-              >
-                Delete
-              </Button>
-            </div>
-          ) : (
-            <Button
-              variant="ghost"
-              onClick={() => setIsConfirmingDelete(true)}
-              disabled={isPending}
-              className="text-attention hover:text-attention -ml-2 px-3"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-              Delete
-            </Button>
-          )
+        {expense && isRecurringInstance ? (
+          <DeleteBillMonths
+            monthLabel={expenseMonthLabel}
+            onDelete={handleDelete}
+            disabled={isPending}
+          />
+        ) : expense ? (
+          <Button
+            variant="ghost"
+            onClick={() => handleDelete("thisMonth")}
+            disabled={isPending}
+            className="text-attention hover:text-attention -ml-2 px-3"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+            Delete
+          </Button>
         ) : (
           <span />
         )}

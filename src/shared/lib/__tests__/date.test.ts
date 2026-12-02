@@ -6,6 +6,7 @@ import {
   createDateFormatter,
   dayOfWeek,
   firstDayOfWeek,
+  formatOrdinalDay,
   currentCalendarDate,
   isCalendarDate,
   toCalendarDate,
@@ -128,5 +129,22 @@ describe("addMonths", () => {
     ["2026-12-13", -12, "2025-12-13"],
   ])("%s + %i month(s) → %s", (date, months, expected) => {
     expect(addMonths(date, months)).toBe(expected);
+  });
+});
+
+describe("formatOrdinalDay", () => {
+  it.each([
+    [1, "1st"],
+    [2, "2nd"],
+    [3, "3rd"],
+    [4, "4th"],
+    [11, "11th"],
+    [12, "12th"],
+    [13, "13th"],
+    [21, "21st"],
+    [22, "22nd"],
+    [31, "31st"],
+  ])("%i → %s", (day, expected) => {
+    expect(formatOrdinalDay(day)).toBe(expected);
   });
 });

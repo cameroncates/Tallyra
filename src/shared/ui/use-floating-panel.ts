@@ -99,6 +99,9 @@ export function useFloatingPanel({
 /**
  * The look of a floating panel, with its open/close animation. Needs `data-open`.
  * It doesn't scroll itself; long content (like a list) scrolls inside it.
+ * Never add a display class (flex, grid…) to the popover element itself: it overrides
+ * the browser's display:none, so the closed panel stays laid out, invisible, on top of
+ * whatever is under it and swallows clicks. Put layout on a wrapper inside it.
  */
 export const FLOATING_PANEL_CLASS_NAME =
   "bg-surface text-ink border-border ease-emphasized fixed inset-auto m-0 max-w-[calc(100vw-1rem)] overflow-visible origin-top scale-95 rounded-2xl border p-2 opacity-0 shadow-xl transition-[opacity,scale,overlay,display] transition-discrete duration-200 data-[open=true]:scale-100 data-[open=true]:opacity-100 motion-reduce:transition-none starting:data-[open=true]:scale-95 starting:data-[open=true]:opacity-0";

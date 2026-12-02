@@ -3,12 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { ExpenseFilter } from "../domain/expense-month";
 import { ExpenseMonthView } from "../ui/expense-month-view";
+import { ToastProvider } from "@/shared/ui/toast";
 import { buildExpense } from "./factories";
 
 vi.mock("../application/expense-actions", () => ({
   addExpense: vi.fn(),
   editExpense: vi.fn(),
   removeExpense: vi.fn(),
+  undoRemoveExpense: vi.fn(),
+  markPaid: vi.fn(),
 }));
 
 const DECEMBER: ExpenseMonth = {
@@ -60,13 +63,15 @@ function renderMonth({
   currentMonth?: string;
 } = {}) {
   return render(
-    <ExpenseMonthView
-      data={data}
-      filter={filter}
-      today={today}
-      currentMonth={currentMonth}
-      locale="en-US"
-    />,
+    <ToastProvider>
+      <ExpenseMonthView
+        data={data}
+        filter={filter}
+        today={today}
+        currentMonth={currentMonth}
+        locale="en-US"
+      />
+    </ToastProvider>,
   );
 }
 

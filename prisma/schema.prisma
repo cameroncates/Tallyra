@@ -24,6 +24,7 @@ model User {
   sessions          Session[]
   expenses          Expense[]
   recurringExpenses RecurringExpense[]
+  expenseDeletions  ExpenseDeletion[]
 
   @@map("users")
 }
@@ -123,8 +124,15 @@ model Expense {
   // Ending or deleting a bill keeps its past months for history and taxes.
   recurringExpense RecurringExpense? @relation(fields: [recurringExpenseId], references: [id], onDelete: SetNull)
 
+  /// Set while the expense is in Recently deleted. It stays in place (hidden from every
+  /// list and total) so a deleted month of a bill isn't filled in again, and so undo
+  /// can bring it back. Removing the deletion removes the expense for good.
+  deletionId String?          @map("deletion_id")
+  deletion   ExpenseDeletion? @relation(fields: [deletionId], references: [id], onDelete: Cascade)
+
   @@unique([recurringExpenseId, recurringPeriod])
   @@index([userId, date])
+  @@index([deletionId])
   @@map("expenses")
 }
 
@@ -149,6 +157,34 @@ model RecurringExpense {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expenses Expense[]
 
+  /// Set when the whole bill was deleted (its first month and everything after).
+  deletionId      String?           @map("deletion_id")
+  deletion        ExpenseDeletion?  @relation("DeletedBills", fields: [deletionId], references: [id], onDelete: Cascade)
+  /// Deletions that ended this bill early; each remembers the end it replaced.
+  endingDeletions ExpenseDeletion[] @relation("EndedBills")
+
   @@index([userId])
   @@map("recurring_expenses")
+}
+
+/**
+ * One delete action, kept for 30 days in Recently deleted. Undo restores everything it
+ * holds; removing it (after 30 days) removes its expenses for good.
+ */
+model ExpenseDeletion {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  deletedAt DateTime @default(now()) @map("deleted_at")
+
+  /// "This and future months" on a bill ended it; this is the bill and its end before.
+  endedRecurringExpenseId String?           @map("ended_recurring_expense_id")
+  endedRecurringExpense   RecurringExpense? @relation("EndedBills", fields: [endedRecurringExpenseId], references: [id], onDelete: Cascade)
+  previousEndsOn          DateTime?         @map("previous_ends_on") @db.Date
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[] @relation("DeletedBills")
+
+  @@index([userId, deletedAt])
+  @@map("expense_deletions")
 }

@@ -1,19 +1,31 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { z } from "zod";
 import { getCurrentUser } from "@/modules/auth/application/current-user";
 import { DEFAULT_LOCALE, DEFAULT_TIME_ZONE } from "@/shared/config/locale";
-import { currentCalendarDate } from "@/shared/lib/date";
+import { currentCalendarDate, type CalendarDate } from "@/shared/lib/date";
+import { monthKeyOf } from "@/shared/lib/month";
 import {
   createExpense,
-  deleteOneOffExpense,
-  findExpense,
+  markExpensePaid,
   updateExpense,
 } from "../data/expense-repository";
 import {
+  createRecurringExpense,
+  updateRecurringExpenseFromMonth,
+} from "../data/recurring-expense-repository";
+import {
+  deleteExpense,
+  restoreDeletion,
+} from "../data/expense-deletion-repository";
+import { dayOfMonthOf, RECURRING_SCOPES } from "../domain/recurring-expense";
+import {
   createExpenseInputSchema,
+  expenseFieldsOf,
   expenseFormSchema,
   fieldErrorsFrom,
+  paymentDate,
   resolvePaidOn,
   type ExpenseFormField,
   type ExpenseInput,
@@ -27,10 +39,16 @@ export type ExpenseActionResult =
       formError?: string;
     };
 
-const NOT_FOUND: ExpenseActionResult = {
+/** A delete succeeded; `deletionId` lets the person undo it. */
+export type DeleteExpenseResult =
+  { ok: true; deletionId: string } | { ok: false; formError: string };
+
+const NOT_FOUND = {
   ok: false,
   formError: "This expense no longer exists. It may have been deleted.",
-};
+} as const satisfies ExpenseActionResult & DeleteExpenseResult;
+
+const recurringScopeSchema = z.enum(RECURRING_SCOPES).default("thisMonth");
 
 type ParsedInput =
   | { ok: true; userId: string; input: ExpenseInput }
@@ -76,16 +94,29 @@ export async function addExpense(
     return parsed.result;
   }
 
-  const { isPaid, ...expense } = parsed.input;
-  await createExpense(parsed.userId, {
-    ...expense,
-    paidOn: resolvePaidOn({
-      isPaid,
-      date: expense.date,
-      previousPaidOn: null,
-      today: today(),
-    }),
+  const { isPaid, repeatMonthly } = parsed.input;
+  const expense = expenseFieldsOf(parsed.input);
+  const paidOn = resolvePaidOn({
+    isPaid,
+    date: expense.date,
+    previousPaidOn: null,
+    today: today(),
   });
+
+  if (repeatMonthly) {
+    await createRecurringExpense(
+      parsed.userId,
+      {
+        ...expense,
+        dayOfMonth: dayOfMonthOf(expense.date),
+        startsIn: monthKeyOf(expense.date),
+        endsIn: null,
+      },
+      paidOn,
+    );
+  } else {
+    await createExpense(parsed.userId, { ...expense, paidOn });
+  }
 
   refresh();
   return { ok: true };
@@ -104,19 +135,28 @@ export async function editExpense(
     return parsed.result;
   }
 
-  const { isPaid, ...changes } = parsed.input;
-  const updated = await updateExpense(
-    parsed.userId,
-    expenseId,
-    changes,
-    (previousPaidOn) =>
-      resolvePaidOn({
-        isPaid,
-        date: changes.date,
-        previousPaidOn,
-        today: today(),
-      }),
-  );
+  const { isPaid, applyTo } = parsed.input;
+  const changes = expenseFieldsOf(parsed.input);
+  const paidOnFor = (previousPaidOn: CalendarDate | null) =>
+    resolvePaidOn({
+      isPaid,
+      date: changes.date,
+      previousPaidOn,
+      today: today(),
+    });
+
+  // "This and future months" only means something for a month of a bill; for a
+  // one-off expense it falls back to a plain edit.
+  const updated =
+    (applyTo === "futureMonths"
+      ? await updateRecurringExpenseFromMonth(
+          parsed.userId,
+          expenseId,
+          changes,
+          paidOnFor,
+        )
+      : null) ??
+    (await updateExpense(parsed.userId, expenseId, changes, paidOnFor));
   if (!updated) {
     return NOT_FOUND;
   }
@@ -125,7 +165,53 @@ export async function editExpense(
   return { ok: true };
 }
 
+/**
+ * Moves an expense to Recently deleted. For a month of a bill, `scope` says whether
+ * only this month goes, or this month and the bill's later unpaid months (ending the
+ * bill). Nothing is asked twice: the result carries what's needed to undo it.
+ */
 export async function removeExpense(
+  expenseId: string,
+  scope?: unknown,
+): Promise<DeleteExpenseResult> {
+  const parsedScope = recurringScopeSchema.safeParse(scope);
+  if (
+    typeof expenseId !== "string" ||
+    expenseId === "" ||
+    !parsedScope.success
+  ) {
+    return NOT_FOUND;
+  }
+
+  const user = await getCurrentUser();
+  const deletionId = await deleteExpense(user.id, expenseId, parsedScope.data);
+  if (!deletionId) {
+    return NOT_FOUND;
+  }
+
+  refresh();
+  return { ok: true, deletionId };
+}
+
+/** Undoes a delete, bringing back everything it removed. */
+export async function undoRemoveExpense(
+  deletionId: string,
+): Promise<ExpenseActionResult> {
+  if (typeof deletionId !== "string" || deletionId === "") {
+    return { ok: false, formError: "There's nothing to undo." };
+  }
+
+  const user = await getCurrentUser();
+  if (!(await restoreDeletion(user.id, deletionId))) {
+    return { ok: false, formError: "There's nothing to undo." };
+  }
+
+  refresh();
+  return { ok: true };
+}
+
+/** Marks an unpaid expense as paid: on its own date, or today if that's still ahead. */
+export async function markPaid(
   expenseId: string,
 ): Promise<ExpenseActionResult> {
   if (typeof expenseId !== "string" || expenseId === "") {
@@ -133,19 +219,13 @@ export async function removeExpense(
   }
 
   const user = await getCurrentUser();
-  const expense = await findExpense(user.id, expenseId);
-  if (!expense) {
+  const paid = await markExpensePaid(user.id, expenseId, (date) =>
+    paymentDate(date, today()),
+  );
+  if (!paid) {
     return NOT_FOUND;
   }
-  if (expense.recurringExpenseId) {
-    return {
-      ok: false,
-      formError:
-        "This is part of a recurring bill, so it can't be deleted on its own.",
-    };
-  }
 
-  await deleteOneOffExpense(user.id, expenseId);
   refresh();
   return { ok: true };
 }

@@ -5,6 +5,7 @@ import {
   addExpense,
   editExpense,
   removeExpense,
+  undoRemoveExpense,
 } from "../application/expense-actions";
 import type { Expense } from "../domain/expense";
 import {
@@ -12,17 +13,21 @@ import {
   EditExpenseButton,
   ExpenseEditorProvider,
 } from "../ui/expense-editor";
+import { ToastProvider } from "@/shared/ui/toast";
 import { buildExpense } from "./factories";
 
 vi.mock("../application/expense-actions", () => ({
   addExpense: vi.fn(),
   editExpense: vi.fn(),
   removeExpense: vi.fn(),
+  undoRemoveExpense: vi.fn(),
+  markPaid: vi.fn(),
 }));
 
 const addExpenseMock = vi.mocked(addExpense);
 const editExpenseMock = vi.mocked(editExpense);
 const removeExpenseMock = vi.mocked(removeExpense);
+const undoRemoveExpenseMock = vi.mocked(undoRemoveExpense);
 
 const GROCERIES = buildExpense({
   id: "groceries",
@@ -36,15 +41,17 @@ const GROCERIES = buildExpense({
 
 function renderEditor(expense: Expense = GROCERIES) {
   return render(
-    <ExpenseEditorProvider
-      currency="USD"
-      locale="en-US"
-      defaultDate="2026-12-13"
-      today="2026-12-13"
-    >
-      <AddExpenseButton placement="inline" />
-      <EditExpenseButton expense={expense}>{expense.name}</EditExpenseButton>
-    </ExpenseEditorProvider>,
+    <ToastProvider>
+      <ExpenseEditorProvider
+        currency="USD"
+        locale="en-US"
+        defaultDate="2026-12-13"
+        today="2026-12-13"
+      >
+        <AddExpenseButton placement="inline" />
+        <EditExpenseButton expense={expense}>{expense.name}</EditExpenseButton>
+      </ExpenseEditorProvider>
+    </ToastProvider>,
   );
 }
 
@@ -118,6 +125,7 @@ describe("expense editor", () => {
       date: "2026-12-13",
       isPaid: false,
       note: "",
+      repeatMonthly: false,
     });
     expect(
       screen.queryByRole("dialog", { name: "New expense" }),
@@ -180,8 +188,9 @@ describe("expense editor", () => {
     );
   });
 
-  it("asks for confirmation before deleting", async () => {
-    removeExpenseMock.mockResolvedValue({ ok: true });
+  it("deletes at once, without asking, and offers to undo", async () => {
+    removeExpenseMock.mockResolvedValue({ ok: true, deletionId: "deletion-1" });
+    undoRemoveExpenseMock.mockResolvedValue({ ok: true });
     renderEditor();
     await userEvent.click(
       screen.getByRole("button", { name: "Edit Groceries" }),
@@ -191,29 +200,208 @@ describe("expense editor", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Delete" }),
     );
-    expect(removeExpenseMock).not.toHaveBeenCalled();
-    expect(within(dialog).getByText("Delete it?")).toBeInTheDocument();
+
+    expect(removeExpenseMock).toHaveBeenCalledWith("groceries", "thisMonth");
+    expect(
+      screen.queryByRole("dialog", { name: "Edit expense" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("“Groceries” deleted");
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(undoRemoveExpenseMock).toHaveBeenCalledWith("deletion-1");
+  });
+
+  it("keeps the sheet open and explains when deleting fails", async () => {
+    removeExpenseMock.mockResolvedValue({
+      ok: false,
+      formError: "This expense no longer exists. It may have been deleted.",
+    });
+    renderEditor();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Edit Groceries" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Edit expense" });
 
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Delete" }),
     );
-    expect(removeExpenseMock).toHaveBeenCalledWith("groceries");
+
+    expect(
+      await within(dialog).findByText(/no longer exists/),
+    ).toBeInTheDocument();
   });
 
-  it("explains a recurring bill's month and doesn't offer to delete it", async () => {
-    renderEditor(
-      buildExpense({ name: "Rent", recurringExpenseId: "bill-rent" }),
-    );
+  describe("monthly bills", () => {
+    const RENT = buildExpense({
+      id: "rent-december",
+      name: "Rent",
+      category: "housing",
+      amountMinor: 145000,
+      date: "2026-12-01",
+      paidOn: null,
+      recurringExpenseId: "bill-rent",
+    });
 
-    await userEvent.click(screen.getByRole("button", { name: "Edit Rent" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit expense" });
+    async function openRent() {
+      renderEditor(RENT);
+      await userEvent.click(screen.getByRole("button", { name: "Edit Rent" }));
+      return screen.getByRole("dialog", { name: "Edit expense" });
+    }
 
-    expect(
-      within(dialog).getByText(/Changes here apply to this month only/),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).queryByRole("button", { name: "Delete" }),
-    ).not.toBeInTheDocument();
+    it("makes a new expense a monthly bill, saying when it comes back", async () => {
+      addExpenseMock.mockResolvedValue({ ok: true });
+      renderEditor();
+      const dialog = await openNewExpense();
+
+      const repeat = within(dialog).getByRole("switch", {
+        name: "Repeat monthly",
+      });
+      expect(repeat).not.toBeChecked();
+      expect(repeat).toHaveAccessibleDescription(
+        "Every month on the 13th, from December 2026.",
+      );
+
+      await userEvent.type(within(dialog).getByLabelText("Name"), "Internet");
+      await userEvent.type(within(dialog).getByLabelText("Amount"), "60");
+      await userEvent.click(
+        within(dialog).getByRole("radio", { name: "Internet & phone" }),
+      );
+      await userEvent.click(repeat);
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Add expense" }),
+      );
+
+      expect(addExpenseMock).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Internet", repeatMonthly: true }),
+      );
+    });
+
+    it("doesn't offer to repeat an expense that's being edited", async () => {
+      renderEditor();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Edit Groceries" }),
+      );
+
+      expect(
+        screen.queryByRole("switch", { name: "Repeat monthly" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("group", { name: "Apply changes to" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("changes this month only, unless told to change the bill too", async () => {
+      editExpenseMock.mockResolvedValue({ ok: true });
+      const dialog = await openRent();
+
+      expect(
+        within(dialog).getByText("Part of a monthly bill."),
+      ).toBeInTheDocument();
+      const thisMonth = within(dialog).getByRole("radio", {
+        name: "This month only",
+      });
+      expect(thisMonth).toBeChecked();
+      expect(
+        within(dialog).getByText(
+          "Only this month changes; the bill stays as it is.",
+        ),
+      ).toBeInTheDocument();
+
+      await userEvent.click(
+        within(dialog).getByRole("radio", { name: "This and future months" }),
+      );
+      expect(
+        within(dialog).getByText(
+          "Also updates the bill and its unpaid months after December 2026. Paid months stay as they are.",
+        ),
+      ).toBeInTheDocument();
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Save changes" }),
+      );
+
+      expect(editExpenseMock).toHaveBeenCalledWith(
+        "rent-december",
+        expect.objectContaining({ applyTo: "futureMonths" }),
+      );
+    });
+
+    it("asks which months to delete, then deletes and offers to undo", async () => {
+      removeExpenseMock.mockResolvedValue({
+        ok: true,
+        deletionId: "deletion-2",
+      });
+      const dialog = await openRent();
+
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Delete" }),
+      );
+      expect(removeExpenseMock).not.toHaveBeenCalled();
+      const choice = screen.getByRole("dialog", {
+        name: "Delete which months?",
+      });
+      expect(
+        within(choice).getByRole("button", { name: /^Only this month/ }),
+      ).toHaveFocus();
+      expect(choice).toHaveTextContent(
+        "Just December 2026. The bill continues.",
+      );
+      expect(choice).toHaveTextContent(
+        "December 2026 and later unpaid months. Paid months stay.",
+      );
+
+      await userEvent.click(
+        within(choice).getByRole("button", { name: /^This and future months/ }),
+      );
+
+      expect(removeExpenseMock).toHaveBeenCalledWith(
+        "rent-december",
+        "futureMonths",
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "“Rent” deleted from December 2026 on",
+      );
+    });
+
+    it("deletes only this month when that's the choice", async () => {
+      removeExpenseMock.mockResolvedValue({
+        ok: true,
+        deletionId: "deletion-3",
+      });
+      const dialog = await openRent();
+
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Delete" }),
+      );
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: /^Only this month/ }),
+      );
+
+      expect(removeExpenseMock).toHaveBeenCalledWith(
+        "rent-december",
+        "thisMonth",
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "“Rent” deleted for December 2026",
+      );
+    });
+
+    it("closes the choice with Escape, leaving the sheet open", async () => {
+      const dialog = await openRent();
+      const deleteButton = within(dialog).getByRole("button", {
+        name: "Delete",
+      });
+
+      await userEvent.click(deleteButton);
+      expect(deleteButton).toHaveAttribute("aria-expanded", "true");
+      await userEvent.keyboard("{Escape}");
+
+      expect(deleteButton).toHaveAttribute("aria-expanded", "false");
+      expect(deleteButton).toHaveFocus();
+      expect(
+        screen.getByRole("dialog", { name: "Edit expense" }),
+      ).toBeInTheDocument();
+      expect(removeExpenseMock).not.toHaveBeenCalled();
+    });
   });
 
   it("closes with Cancel without saving", async () => {

@@ -7,8 +7,11 @@ import { createTestUser, resetDatabase } from "@/test/integration/database";
 import {
   addExpense,
   editExpense,
+  markPaid,
   removeExpense,
+  undoRemoveExpense,
 } from "../application/expense-actions";
+import { getExpenseMonth } from "../application/get-expense-month";
 import {
   createExpense,
   findExpense,
@@ -176,13 +179,20 @@ describe("expense actions", () => {
   });
 
   describe("removeExpense", () => {
-    it("deletes a one-off expense", async () => {
+    it("deletes a one-off expense at once, and undo brings it back", async () => {
       const user = await signIn();
       const expense = await createExpense(user.id, buildNewExpense());
 
-      expect(await removeExpense(expense.id)).toEqual({ ok: true });
+      const result = await removeExpense(expense.id);
+
+      expect(result).toEqual({ ok: true, deletionId: expect.any(String) });
       expect(await findExpense(user.id, expense.id)).toBeNull();
       expect(refreshMock).toHaveBeenCalledOnce();
+
+      expect(
+        await undoRemoveExpense(result.ok ? result.deletionId : ""),
+      ).toEqual({ ok: true });
+      expect(await findExpense(user.id, expense.id)).toEqual(expense);
     });
 
     it("can't delete someone else's expense", async () => {
@@ -194,35 +204,161 @@ describe("expense actions", () => {
       expect(await findExpense(someoneElse.id, theirs.id)).not.toBeNull();
     });
 
-    it("refuses to delete a month of a recurring bill", async () => {
+    it("rejects an unknown scope and a missing deletion", async () => {
       const user = await signIn();
-      const bill = await db.recurringExpense.create({
-        data: {
-          userId: user.id,
-          name: "Rent",
-          category: "housing",
-          amountMinor: BigInt(145000),
-          dayOfMonth: 1,
-          startsOn: new Date("2026-12-01"),
-        },
-      });
-      const instance = await db.expense.create({
-        data: {
-          userId: user.id,
-          name: "Rent",
-          category: "housing",
-          amountMinor: BigInt(145000),
-          date: new Date("2026-12-01"),
-          recurringExpenseId: bill.id,
-          recurringPeriod: new Date("2026-12-01"),
-        },
-      });
+      const expense = await createExpense(user.id, buildNewExpense());
 
-      expect(await removeExpense(instance.id)).toMatchObject({
+      expect(await removeExpense(expense.id, "everything")).toMatchObject({
         ok: false,
-        formError: expect.stringContaining("recurring bill"),
       });
-      expect(await findExpense(user.id, instance.id)).not.toBeNull();
+      expect(await findExpense(user.id, expense.id)).not.toBeNull();
+      expect(await undoRemoveExpense("nope")).toEqual({
+        ok: false,
+        formError: "There's nothing to undo.",
+      });
+    });
+  });
+
+  describe("monthly bills", () => {
+    it("adds a bill that fills in later months as they're opened", async () => {
+      const user = await signIn();
+
+      await addExpense(
+        formValues({
+          name: "Rent",
+          amount: "1450",
+          category: "housing",
+          date: "2026-12-01",
+          repeatMonthly: true,
+        }),
+      );
+
+      const january = await getExpenseMonth("2027-01");
+      expect(january.expenses).toEqual([
+        expect.objectContaining({
+          name: "Rent",
+          amountMinor: 145000,
+          date: "2027-01-01",
+          paidOn: null,
+          recurringExpenseId: expect.any(String),
+        }),
+      ]);
+      expect(
+        await db.recurringExpense.count({ where: { userId: user.id } }),
+      ).toBe(1);
+    });
+
+    it("applies an edit to later months only when asked", async () => {
+      await signIn();
+      await addExpense(
+        formValues({
+          name: "Rent",
+          amount: "1450",
+          category: "housing",
+          date: "2026-12-01",
+          isPaid: false,
+          repeatMonthly: true,
+        }),
+      );
+      const [december] = (await getExpenseMonth("2026-12")).expenses;
+      await getExpenseMonth("2027-01");
+
+      await editExpense(
+        december!.id,
+        formValues({
+          name: "Rent",
+          amount: "1500",
+          category: "housing",
+          date: "2026-12-01",
+          isPaid: false,
+          applyTo: "thisMonth",
+        }),
+      );
+      expect((await getExpenseMonth("2027-01")).expenses[0]?.amountMinor).toBe(
+        145000,
+      );
+
+      await editExpense(
+        december!.id,
+        formValues({
+          name: "Rent",
+          amount: "1600",
+          category: "housing",
+          date: "2026-12-01",
+          isPaid: false,
+          applyTo: "futureMonths",
+        }),
+      );
+      expect((await getExpenseMonth("2027-01")).expenses[0]?.amountMinor).toBe(
+        160000,
+      );
+    });
+
+    it("treats 'this and future months' on a one-off expense as a plain edit", async () => {
+      const user = await signIn();
+      const expense = await createExpense(user.id, buildNewExpense());
+
+      expect(
+        await editExpense(
+          expense.id,
+          formValues({ name: "Weekly shop", applyTo: "futureMonths" }),
+        ),
+      ).toEqual({ ok: true });
+      expect((await findExpense(user.id, expense.id))?.name).toBe(
+        "Weekly shop",
+      );
+    });
+
+    it("deletes one month of a bill, or the bill from this month on", async () => {
+      await signIn();
+      await addExpense(
+        formValues({
+          name: "Gym",
+          amount: "45",
+          category: "fitness",
+          isPaid: false,
+          repeatMonthly: true,
+        }),
+      );
+      await getExpenseMonth("2027-01");
+      const [january] = (await getExpenseMonth("2027-01")).expenses;
+
+      expect(await removeExpense(january!.id, "thisMonth")).toMatchObject({
+        ok: true,
+      });
+      expect((await getExpenseMonth("2027-01")).expenses).toEqual([]);
+      expect((await getExpenseMonth("2027-02")).expenses).toHaveLength(1);
+
+      const [february] = (await getExpenseMonth("2027-02")).expenses;
+      await removeExpense(february!.id, "futureMonths");
+      expect((await getExpenseMonth("2027-02")).expenses).toEqual([]);
+      expect((await getExpenseMonth("2027-05")).expenses).toEqual([]);
+      expect((await getExpenseMonth("2026-12")).expenses).toHaveLength(1);
+    });
+  });
+
+  describe("markPaid", () => {
+    it("pays a bill today when its due date is still ahead", async () => {
+      const user = await signIn();
+      const bill = await createExpense(
+        user.id,
+        buildNewExpense({ date: "2026-12-20", paidOn: null }),
+      );
+
+      expect(await markPaid(bill.id)).toEqual({ ok: true });
+      expect((await findExpense(user.id, bill.id))?.paidOn).toBe("2026-12-13");
+    });
+
+    it("can't pay someone else's expense", async () => {
+      await signIn();
+      const someoneElse = await createTestUser();
+      const theirs = await createExpense(
+        someoneElse.id,
+        buildNewExpense({ paidOn: null }),
+      );
+
+      expect(await markPaid(theirs.id)).toMatchObject({ ok: false });
+      expect((await findExpense(someoneElse.id, theirs.id))?.paidOn).toBeNull();
     });
   });
 });
