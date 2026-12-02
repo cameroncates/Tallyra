@@ -72,7 +72,13 @@ export function CategoryField({
   // The last tile shows a category picked from the full list, so the choice stays
   // visible; it keeps that category while the form is open, even if a tile is picked.
   const [lastTile, setLastTile] = useState(() => lastTileAfterPicking(value));
-  const tiles = useMemo(() => categoryTiles(lastTile), [lastTile]);
+  // The category can also be set from outside (e.g. a name suggestion). When it isn't
+  // on a tile yet, it takes the last one, adjusted during render rather than in an effect.
+  const nextLastTile = lastTileAfterPicking(value, lastTile);
+  if (nextLastTile !== lastTile) {
+    setLastTile(nextLastTile);
+  }
+  const tiles = useMemo(() => categoryTiles(nextLastTile), [nextLastTile]);
   const isOtherSelected = value === "other";
 
   const results = useMemo(() => searchExpenseCategories(query), [query]);
@@ -113,7 +119,6 @@ export function CategoryField({
   }
 
   function choose(category: ExpenseCategoryId) {
-    setLastTile((current) => lastTileAfterPicking(category, current));
     onChange(category);
     close({ restoreFocus: true });
   }

@@ -7,6 +7,7 @@ import {
   type SearchParamValue,
 } from "@/shared/lib/search-params";
 import { getExpenseMonth } from "../application/get-expense-month";
+import { getExpenseSuggestions } from "../application/get-expense-suggestions";
 import { parseExpenseFilter } from "../domain/expense-month";
 import { FILTER_PARAM, MONTH_PARAM } from "../domain/routes";
 import { ExpenseMonthView } from "./expense-month-view";
@@ -29,11 +30,16 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
   const requestedMonth = firstSearchParam(params[MONTH_PARAM]);
   const month = isMonthKey(requestedMonth) ? requestedMonth : currentMonth;
 
-  const data = await getExpenseMonth(month);
+  // Independent reads, so they run side by side.
+  const [data, suggestions] = await Promise.all([
+    getExpenseMonth(month),
+    getExpenseSuggestions(),
+  ]);
 
   return (
     <ExpenseMonthView
       data={data}
+      suggestions={suggestions}
       filter={parseExpenseFilter(firstSearchParam(params[FILTER_PARAM]))}
       today={today}
       currentMonth={currentMonth}

@@ -66,6 +66,7 @@ function renderMonth({
     <ToastProvider>
       <ExpenseMonthView
         data={data}
+        suggestions={[]}
         filter={filter}
         today={today}
         currentMonth={currentMonth}

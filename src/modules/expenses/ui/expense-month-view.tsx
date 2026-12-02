@@ -6,6 +6,7 @@ import { formatMonthLabel, type MonthKey } from "@/shared/lib/month";
 import { EmptyState } from "@/shared/ui/empty-state";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { Expense } from "../domain/expense";
+import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import {
   defaultExpenseDate,
   filterExpenses,
@@ -52,6 +53,8 @@ function ExpenseGroup({ title, expenses, ...rowProps }: ExpenseGroupProps) {
 
 interface ExpenseMonthViewProps {
   data: ExpenseMonth;
+  /** Names used before, offered while typing a new expense's name. */
+  suggestions: ExpenseSuggestion[];
   filter: ExpenseFilter;
   today: CalendarDate;
   currentMonth: MonthKey;
@@ -61,6 +64,7 @@ interface ExpenseMonthViewProps {
 /** Pure presentation of one month. Formatters are built once here and shared by every row. */
 export function ExpenseMonthView({
   data,
+  suggestions,
   filter,
   today,
   currentMonth,
@@ -79,6 +83,7 @@ export function ExpenseMonthView({
       locale={locale}
       defaultDate={defaultExpenseDate(data.month, today)}
       today={today}
+      suggestions={suggestions}
     >
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -26,6 +26,7 @@ import {
   type ExpenseActionResult,
 } from "../application/expense-actions";
 import type { Expense } from "../domain/expense";
+import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import {
   createExpenseInputSchema,
   EXPENSE_NAME_MAX_LENGTH,
@@ -41,6 +42,7 @@ import {
 } from "../domain/recurring-expense";
 import { CategoryField } from "./category-field";
 import { DeleteBillMonths } from "./delete-bill-months";
+import { ExpenseNameField } from "./expense-name-field";
 
 function deletedMessage(
   name: string,
@@ -69,6 +71,8 @@ interface ExpenseFormProps {
   /** Date a new expense starts with. */
   defaultDate: CalendarDate;
   today: CalendarDate;
+  /** Names used before; offered while naming a new expense. */
+  suggestions: readonly ExpenseSuggestion[];
   onDone: () => void;
 }
 
@@ -106,6 +110,7 @@ export function ExpenseForm({
   locale,
   defaultDate,
   today,
+  suggestions,
   onDone,
 }: ExpenseFormProps) {
   const context = useMemo(() => ({ currency, locale }), [currency, locale]);
@@ -153,6 +158,22 @@ export function ExpenseForm({
       );
     });
   });
+
+  /** Fills in what a name was last filed under and cost; everything stays editable. */
+  function applySuggestion(suggestion: ExpenseSuggestion) {
+    const options = {
+      shouldDirty: true,
+      // Clear errors right away once the form has been submitted before.
+      shouldValidate: form.formState.isSubmitted,
+    };
+    form.setValue("name", suggestion.name, options);
+    form.setValue("category", suggestion.category, options);
+    form.setValue(
+      "amount",
+      formatAmountForInput(suggestion.amountMinor, context),
+      options,
+    );
+  }
 
   const isRecurringInstance = expense?.recurringExpenseId != null;
   const expenseMonthLabel = expense
@@ -210,18 +231,33 @@ export function ExpenseForm({
         errorId={errorId("name")}
         error={errors.name?.message}
       >
-        <input
-          id={fieldId("name")}
-          type="text"
-          autoComplete="off"
-          placeholder="e.g. Groceries"
-          maxLength={EXPENSE_NAME_MAX_LENGTH}
-          data-autofocus={expense ? undefined : true}
-          aria-invalid={errors.name ? true : undefined}
-          aria-describedby={describedBy(errors.name && errorId("name"))}
-          className={INPUT_CLASS_NAME}
-          {...form.register("name")}
-        />
+        {expense ? (
+          <input
+            id={fieldId("name")}
+            type="text"
+            autoComplete="off"
+            maxLength={EXPENSE_NAME_MAX_LENGTH}
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={describedBy(errors.name && errorId("name"))}
+            className={INPUT_CLASS_NAME}
+            {...form.register("name")}
+          />
+        ) : (
+          <ExpenseNameField
+            id={fieldId("name")}
+            autoComplete="off"
+            placeholder="e.g. Groceries"
+            maxLength={EXPENSE_NAME_MAX_LENGTH}
+            data-autofocus
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={describedBy(errors.name && errorId("name"))}
+            suggestions={suggestions}
+            onPick={applySuggestion}
+            currency={currency}
+            locale={locale}
+            {...form.register("name")}
+          />
+        )}
       </FormField>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

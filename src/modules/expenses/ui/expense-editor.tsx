@@ -13,6 +13,7 @@ import type { CalendarDate } from "@/shared/lib/date";
 import { buttonClassName } from "@/shared/ui/button";
 import { Sheet } from "@/shared/ui/sheet";
 import type { Expense } from "../domain/expense";
+import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import { ExpenseForm } from "./expense-form";
 
 interface ExpenseEditorActions {
@@ -48,6 +49,7 @@ interface ExpenseEditorProviderProps {
   /** Date a new expense starts with: today in the current month, else the month's first day. */
   defaultDate: CalendarDate;
   today: CalendarDate;
+  suggestions: ExpenseSuggestion[];
   children: ReactNode;
 }
 
@@ -56,6 +58,7 @@ export function ExpenseEditorProvider({
   locale,
   defaultDate,
   today,
+  suggestions,
   children,
 }: ExpenseEditorProviderProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -89,6 +92,7 @@ export function ExpenseEditorProvider({
           locale={locale}
           defaultDate={defaultDate}
           today={today}
+          suggestions={suggestions}
           onDone={close}
         />
       </Sheet>

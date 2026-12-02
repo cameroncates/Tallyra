@@ -11,7 +11,8 @@ import {
   type MonthKey,
 } from "@/shared/lib/month";
 import type { Expense, NewExpense } from "../domain/expense";
-import { expenseColumns, toExpense } from "./expense-mappers";
+import type { ExpenseSuggestion } from "../domain/expense-suggestions";
+import { expenseColumns, toAmountMinor, toExpense } from "./expense-mappers";
 
 /** The user's expenses dated in `month`, oldest first, leaving out deleted ones. */
 export async function listExpensesForMonth(
@@ -126,4 +127,29 @@ export async function markExpensePaid(
     });
     return toExpense(row);
   });
+}
+
+/** How far back name suggestions look: plenty for every name in regular use. */
+const SUGGESTION_SOURCE_SIZE = 500;
+
+/**
+ * The user's most recent expenses (not deleted), newest first, as raw material for
+ * name suggestions. Only the fields a suggestion needs are read.
+ */
+export async function listRecentExpensesForSuggestions(
+  userId: string,
+): Promise<ExpenseSuggestion[]> {
+  const rows = await db.expense.findMany({
+    where: { userId, deletionId: null },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    take: SUGGESTION_SOURCE_SIZE,
+    select: { name: true, category: true, amountMinor: true, date: true },
+  });
+
+  return rows.map((row) => ({
+    name: row.name,
+    category: row.category,
+    amountMinor: toAmountMinor(row.amountMinor),
+    lastUsedOn: toCalendarDate(row.date),
+  }));
 }
