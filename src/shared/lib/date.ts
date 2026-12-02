@@ -6,7 +6,7 @@ const CALENDAR_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 export interface DateFormatter {
   /** `2026-12-01` → "Dec 1". */
   formatShort(date: CalendarDate): string;
-  /** `2026-12-01` → "Tue, Dec 1, 2026". */
+  /** `2026-12-01` → "Dec 1, 2026": short enough for a half-width field. */
   formatMedium(date: CalendarDate): string;
   /** `2026-12-01` → "Tuesday, December 1, 2026", e.g. for screen readers. */
   formatLong(date: CalendarDate): string;
@@ -37,12 +37,7 @@ export function createDateFormatter(locale: string): DateFormatter {
   const inUtc = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
   const short = inUtc({ month: "short", day: "numeric" });
-  const medium = inUtc({
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const medium = inUtc({ month: "short", day: "numeric", year: "numeric" });
   const long = inUtc({ dateStyle: "full" });
   const day = inUtc({ day: "numeric" });
   const weekdayShort = inUtc({ weekday: "short" });

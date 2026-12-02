@@ -8,6 +8,7 @@ import {
   undoRemoveExpense,
 } from "../application/expense-actions";
 import type { Expense } from "../domain/expense";
+import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import {
   AddExpenseButton,
   EditExpenseButton,
@@ -39,6 +40,27 @@ const GROCERIES = buildExpense({
   note: "Weekly shop",
 });
 
+const SUGGESTIONS: ExpenseSuggestion[] = [
+  {
+    name: "Electricity",
+    category: "utilities",
+    amountMinor: 9640,
+    lastUsedOn: "2026-11-12",
+  },
+  {
+    name: "Gym membership",
+    category: "fitness",
+    amountMinor: 4500,
+    lastUsedOn: "2026-11-01",
+  },
+  {
+    name: "Home electricity",
+    category: "home",
+    amountMinor: 3000,
+    lastUsedOn: "2026-10-01",
+  },
+];
+
 function renderEditor(expense: Expense = GROCERIES) {
   return render(
     <ToastProvider>
@@ -47,6 +69,7 @@ function renderEditor(expense: Expense = GROCERIES) {
         locale="en-US"
         defaultDate="2026-12-13"
         today="2026-12-13"
+        suggestions={SUGGESTIONS}
       >
         <AddExpenseButton placement="inline" />
         <EditExpenseButton expense={expense}>{expense.name}</EditExpenseButton>
@@ -74,7 +97,7 @@ describe("expense editor", () => {
     expect(within(dialog).getByLabelText("Name")).toHaveFocus();
     expect(
       within(dialog).getByRole("button", {
-        name: "Due date Sun, Dec 13, 2026",
+        name: "Due date Dec 13, 2026",
       }),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("switch", { name: /Paid/ })).toBeChecked();
@@ -437,7 +460,7 @@ describe("expense editor", () => {
 
     expect(
       within(dialog).getByRole("button", {
-        name: "Due date Sun, Dec 13, 2026",
+        name: "Due date Dec 13, 2026",
       }),
     ).toHaveAttribute("aria-expanded", "false");
   });
@@ -448,7 +471,7 @@ describe("expense editor", () => {
     const dialog = await openNewExpense();
 
     const dateButton = within(dialog).getByRole("button", {
-      name: "Due date Sun, Dec 13, 2026",
+      name: "Due date Dec 13, 2026",
     });
     await userEvent.click(dateButton);
     expect(dateButton).toHaveAttribute("aria-expanded", "true");
@@ -457,7 +480,7 @@ describe("expense editor", () => {
     );
 
     expect(dateButton).toHaveAttribute("aria-expanded", "false");
-    expect(dateButton).toHaveAccessibleName("Due date Tue, Dec 8, 2026");
+    expect(dateButton).toHaveAccessibleName("Due date Dec 8, 2026");
 
     await userEvent.type(within(dialog).getByLabelText("Name"), "Lunch");
     await userEvent.type(within(dialog).getByLabelText("Amount"), "12");
@@ -470,5 +493,107 @@ describe("expense editor", () => {
     expect(addExpenseMock).toHaveBeenCalledWith(
       expect.objectContaining({ date: "2026-12-08", amount: "12" }),
     );
+  });
+
+  describe("name suggestions", () => {
+    it("offers names used before as you type, best matches first", async () => {
+      renderEditor();
+      const dialog = await openNewExpense();
+      const name = within(dialog).getByRole("combobox", { name: "Name" });
+
+      await userEvent.type(name, "ele");
+
+      expect(name).toHaveAttribute("aria-expanded", "true");
+      const options = screen.getAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        "Electricity$96.40",
+        "Home electricity$30.00",
+      ]);
+      expect(name).toHaveAttribute("aria-activedescendant", options[0]?.id);
+    });
+
+    it("fills in the name, category and amount from the pick", async () => {
+      addExpenseMock.mockResolvedValue({ ok: true });
+      renderEditor();
+      const dialog = await openNewExpense();
+      const name = within(dialog).getByRole("combobox", { name: "Name" });
+
+      await userEvent.type(name, "gym{Enter}");
+
+      expect(name).toHaveValue("Gym membership");
+      expect(name).toHaveFocus();
+      expect(within(dialog).getByLabelText("Amount")).toHaveValue("45.00");
+      expect(
+        within(dialog).getByRole("radio", { name: "Gym & fitness" }),
+      ).toBeChecked();
+
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Add expense" }),
+      );
+      expect(addExpenseMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Gym membership",
+          category: "fitness",
+          amount: "45.00",
+        }),
+      );
+    });
+
+    it("picks with the arrow keys or a click", async () => {
+      renderEditor();
+      const dialog = await openNewExpense();
+      const name = within(dialog).getByRole("combobox", { name: "Name" });
+
+      await userEvent.type(name, "ele{ArrowDown}{Enter}");
+      expect(name).toHaveValue("Home electricity");
+
+      await userEvent.clear(name);
+      await userEvent.type(name, "ele");
+      await userEvent.click(
+        screen.getByRole("option", { name: /^Electricity/ }),
+      );
+      expect(name).toHaveValue("Electricity");
+      expect(within(dialog).getByLabelText("Amount")).toHaveValue("96.40");
+    });
+
+    it("closes the list with Escape and keeps the sheet open", async () => {
+      renderEditor();
+      const dialog = await openNewExpense();
+      const name = within(dialog).getByRole("combobox", { name: "Name" });
+
+      await userEvent.type(name, "ele{Escape}");
+
+      expect(name).toHaveAttribute("aria-expanded", "false");
+      expect(
+        screen.getByRole("dialog", { name: "New expense" }),
+      ).toBeInTheDocument();
+      expect(name).toHaveValue("ele");
+    });
+
+    it("leaves the name as typed when nothing matches", async () => {
+      renderEditor();
+      const dialog = await openNewExpense();
+      const name = within(dialog).getByRole("combobox", { name: "Name" });
+
+      await userEvent.type(name, "Concert tickets");
+
+      expect(name).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    });
+
+    it("doesn't suggest while editing an existing expense", async () => {
+      renderEditor();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Edit Groceries" }),
+      );
+      const dialog = screen.getByRole("dialog", { name: "Edit expense" });
+
+      expect(
+        within(dialog).queryByRole("combobox", { name: "Name" }),
+      ).not.toBeInTheDocument();
+      expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue(
+        "Groceries",
+      );
+    });
   });
 });

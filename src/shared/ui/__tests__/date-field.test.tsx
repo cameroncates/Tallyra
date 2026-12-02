@@ -30,7 +30,7 @@ describe("DateField", () => {
   it("is announced with its label and the chosen date", () => {
     render(<Field />);
 
-    expect(getField()).toHaveAccessibleName("Due date Sun, Dec 13, 2026");
+    expect(getField()).toHaveAccessibleName("Due date Dec 13, 2026");
     expect(getField()).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -84,7 +84,7 @@ describe("DateField", () => {
       screen.getByRole("button", { name: "Friday, December 25, 2026" }),
     );
 
-    expect(getField()).toHaveAccessibleName("Due date Fri, Dec 25, 2026");
+    expect(getField()).toHaveAccessibleName("Due date Dec 25, 2026");
     expect(getField()).toHaveAttribute("aria-expanded", "false");
     expect(getField()).toHaveFocus();
   });

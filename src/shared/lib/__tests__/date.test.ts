@@ -101,7 +101,7 @@ describe("createDateFormatter", () => {
   const dates = createDateFormatter("en-US");
 
   it("formats dates for fields and screen readers", () => {
-    expect(dates.formatMedium("2026-12-13")).toBe("Sun, Dec 13, 2026");
+    expect(dates.formatMedium("2026-12-13")).toBe("Dec 13, 2026");
     expect(dates.formatLong("2026-12-13")).toBe("Sunday, December 13, 2026");
     expect(dates.formatDay("2026-12-13")).toBe("13");
   });
