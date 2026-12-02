@@ -7,7 +7,11 @@ import {
   parseExpenseFilter,
   summarizeExpenses,
 } from "../domain/expense-month";
-import { expensesHref } from "../domain/routes";
+import {
+  expensesHref,
+  expensesYearHref,
+  parseYearParam,
+} from "../domain/routes";
 import { buildExpense } from "./factories";
 
 const RENT = buildExpense({
@@ -140,5 +144,26 @@ describe("defaultExpenseDate", () => {
 
   it("is the first of the month when viewing another month", () => {
     expect(defaultExpenseDate("2026-10", "2026-12-13")).toBe("2026-10-01");
+  });
+});
+
+describe("year view routes", () => {
+  it("links to a year, remembering the month it was opened from", () => {
+    expect(expensesYearHref({ year: 2026, from: "2026-10" })).toBe(
+      "/expenses/year?year=2026&from=2026-10",
+    );
+    expect(expensesYearHref({ year: 2027 })).toBe("/expenses/year?year=2027");
+  });
+
+  it.each([
+    ["2026", 2026],
+    ["1900", 1900],
+    ["26", null],
+    ["20266", null],
+    ["1800", null],
+    ["abc", null],
+    [undefined, null],
+  ])("reads the year %j as %j", (value, expected) => {
+    expect(parseYearParam(value)).toBe(expected);
   });
 });

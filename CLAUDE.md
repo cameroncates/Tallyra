@@ -52,6 +52,7 @@ Tallyra is a personal finance web app that helps people see where their money go
 
 - Pages are Server Components by default and do as much work as possible on the server.
 - Persistent UI (sidebar, top bar, tab bar) lives in **layouts**, which render once and stay mounted across navigations. Only the page content changes.
+- Never import a value (a constant, a helper) from a `"use client"` file into a Server Component: on the server it is a client reference, not the value. Shared values live in a plain module both import.
 - Client Components are **small leaves**. Anything that depends on the route, state or browser APIs is isolated in the smallest possible component (e.g. `NavLink`), so updates never re-render the surrounding tree.
 - Static data (navigation, config) is defined once at module level, never rebuilt during render.
 - Prefer CSS for animation and styling states (e.g. `aria-[current=page]:`); use JavaScript only when CSS can't do it.

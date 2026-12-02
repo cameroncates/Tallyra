@@ -12,7 +12,9 @@ import {
   dayOfMonthOf,
   dueDateInMonth,
   instanceForMonth,
+  isActiveInMonth,
   type NewRecurringExpense,
+  type RecurringExpense,
 } from "../domain/recurring-expense";
 import type { ExpenseChanges } from "./expense-repository";
 import {
@@ -62,36 +64,96 @@ export async function createRecurringExpense(
 }
 
 /**
- * Makes sure every bill of the user that covers `month` has its expense in that month.
- * Safe to call on every visit and from two tabs at once: the database allows one
- * expense per bill per month, and existing ones are skipped rather than duplicated.
+ * Makes sure every bill of the user that covers one of `months` has its expense in
+ * that month, in a single insert. Safe to call on every visit and from two tabs at
+ * once: the database allows one expense per bill per month, and existing ones
+ * (deleted ones included) are skipped rather than duplicated or brought back.
  */
+export async function ensureRecurringExpensesForMonths(
+  userId: string,
+  months: readonly MonthKey[],
+): Promise<void> {
+  if (months.length === 0) {
+    return;
+  }
+  const sorted = [...months].sort();
+  const rows = await db.recurringExpense.findMany({
+    where: {
+      userId,
+      deletionId: null,
+      startsOn: { lte: toMonthColumn(sorted[sorted.length - 1]!) },
+      OR: [{ endsOn: null }, { endsOn: { gte: toMonthColumn(sorted[0]!) } }],
+    },
+  });
+
+  const data = rows.flatMap((row) => {
+    const bill = toRecurringExpense(row);
+    return months
+      .filter((month) => isActiveInMonth(bill, month))
+      .map((month) => ({
+        userId,
+        ...expenseColumns(instanceForMonth(bill, month)),
+        recurringExpenseId: bill.id,
+        recurringPeriod: toMonthColumn(month),
+      }));
+  });
+  if (data.length > 0) {
+    await db.expense.createMany({ data, skipDuplicates: true });
+  }
+}
+
 export async function ensureRecurringExpensesForMonth(
   userId: string,
   month: MonthKey,
 ): Promise<void> {
-  const period = toMonthColumn(month);
-  const bills = await db.recurringExpense.findMany({
+  await ensureRecurringExpensesForMonths(userId, [month]);
+}
+
+/** The user's bills that haven't been deleted, ended ones included. */
+export async function listRecurringExpenses(
+  userId: string,
+): Promise<RecurringExpense[]> {
+  const rows = await db.recurringExpense.findMany({
+    where: { userId, deletionId: null },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(toRecurringExpense);
+}
+
+/**
+ * Which bill months already exist between `from` and `to` (inclusive), deleted ones
+ * too, as "billId:YYYY-MM" keys. Planning skips these, so a deleted month isn't
+ * shown as coming up.
+ */
+export async function listExistingBillMonths(
+  userId: string,
+  from: MonthKey,
+  to: MonthKey,
+): Promise<Set<string>> {
+  const rows = await db.expense.findMany({
     where: {
       userId,
-      deletionId: null,
-      startsOn: { lte: period },
-      OR: [{ endsOn: null }, { endsOn: { gte: period } }],
+      recurringExpenseId: { not: null },
+      recurringPeriod: { gte: toMonthColumn(from), lte: toMonthColumn(to) },
     },
+    select: { recurringExpenseId: true, recurringPeriod: true },
   });
-  if (bills.length === 0) {
-    return;
-  }
+  return new Set(
+    rows.flatMap((row) =>
+      row.recurringExpenseId && row.recurringPeriod
+        ? [
+            billMonthKey(
+              row.recurringExpenseId,
+              monthKeyOf(toCalendarDate(row.recurringPeriod)),
+            ),
+          ]
+        : [],
+    ),
+  );
+}
 
-  await db.expense.createMany({
-    data: bills.map((row) => ({
-      userId,
-      ...expenseColumns(instanceForMonth(toRecurringExpense(row), month)),
-      recurringExpenseId: row.id,
-      recurringPeriod: period,
-    })),
-    skipDuplicates: true,
-  });
+export function billMonthKey(billId: string, month: MonthKey): string {
+  return `${billId}:${month}`;
 }
 
 /** One month of a bill the user owns, with its bill and the month it belongs to. */

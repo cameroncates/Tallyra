@@ -14,24 +14,36 @@ import type { Expense, NewExpense } from "../domain/expense";
 import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import { expenseColumns, toAmountMinor, toExpense } from "./expense-mappers";
 
-/** The user's expenses dated in `month`, oldest first, leaving out deleted ones. */
-export async function listExpensesForMonth(
+/**
+ * The user's expenses dated from the start of `from` to the end of `to`, oldest
+ * first, leaving out deleted ones.
+ */
+export async function listExpensesBetweenMonths(
   userId: string,
-  month: MonthKey,
+  from: MonthKey,
+  to: MonthKey,
 ): Promise<Expense[]> {
   const rows = await db.expense.findMany({
     where: {
       userId,
       deletionId: null,
       date: {
-        gte: toUtcDate(firstDayOfMonth(month)),
-        lt: toUtcDate(firstDayOfMonth(nextMonthKey(month))),
+        gte: toUtcDate(firstDayOfMonth(from)),
+        lt: toUtcDate(firstDayOfMonth(nextMonthKey(to))),
       },
     },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
   });
 
   return rows.map(toExpense);
+}
+
+/** The user's expenses dated in `month`, oldest first, leaving out deleted ones. */
+export async function listExpensesForMonth(
+  userId: string,
+  month: MonthKey,
+): Promise<Expense[]> {
+  return listExpensesBetweenMonths(userId, month, month);
 }
 
 export async function createExpense(

@@ -1,13 +1,14 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import {
   formatMonthLabel,
+  parseMonthKey,
   nextMonthKey,
   previousMonthKey,
   type MonthKey,
 } from "@/shared/lib/month";
 import type { ExpenseFilter } from "../domain/expense-month";
-import { expensesHref } from "../domain/routes";
+import { expensesHref, expensesYearHref } from "../domain/routes";
 
 const ARROW_CLASS_NAME =
   "text-ink-soft hover:bg-surface-muted hover:text-ink flex size-11 items-center justify-center rounded-xl transition-colors";
@@ -43,11 +44,19 @@ export function MonthSwitcher({
         >
           <ChevronLeft className="size-5" aria-hidden="true" />
         </Link>
-        <h2
-          aria-live="polite"
-          className="font-display min-w-44 text-center text-[22px] font-semibold tracking-tight"
-        >
-          {formatMonthLabel(month, locale)}
+        <h2 aria-live="polite" className="min-w-44">
+          {/* The month opens the year view, at the month's year. */}
+          <Link
+            href={expensesYearHref({
+              year: parseMonthKey(month).year,
+              from: month,
+            })}
+            className="font-display hover:bg-surface-muted flex min-h-11 items-center justify-center gap-1 rounded-xl px-2 text-[22px] font-semibold tracking-tight transition-colors"
+          >
+            {formatMonthLabel(month, locale)}
+            <span className="sr-only">, open the year view</span>
+            <ChevronDown className="text-muted size-4" aria-hidden="true" />
+          </Link>
         </h2>
         <Link
           href={expensesHref({ month: next, filter })}
