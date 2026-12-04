@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { DEFAULT_LOCALE, DEFAULT_TIME_ZONE } from "@/shared/config/locale";
 import { currentCalendarDate } from "@/shared/lib/date";
@@ -9,6 +10,7 @@ import {
 import { getExpenseMonth } from "../application/get-expense-month";
 import { getExpenseSuggestions } from "../application/get-expense-suggestions";
 import { parseExpenseFilter } from "../domain/expense-month";
+import { EXPENSE_VIEW_COOKIE, parseExpenseView } from "../domain/expense-view";
 import { FILTER_PARAM, MONTH_PARAM } from "../domain/routes";
 import { ExpenseMonthView } from "./expense-month-view";
 
@@ -31,15 +33,17 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
   const month = isMonthKey(requestedMonth) ? requestedMonth : currentMonth;
 
   // Independent reads, so they run side by side.
-  const [data, suggestions] = await Promise.all([
+  const [data, suggestions, cookieStore] = await Promise.all([
     getExpenseMonth(month),
     getExpenseSuggestions(),
+    cookies(),
   ]);
 
   return (
     <ExpenseMonthView
       data={data}
       suggestions={suggestions}
+      view={parseExpenseView(cookieStore.get(EXPENSE_VIEW_COOKIE)?.value)}
       filter={parseExpenseFilter(firstSearchParam(params[FILTER_PARAM]))}
       today={today}
       currentMonth={currentMonth}

@@ -4,7 +4,9 @@ import {
   filterExpenses,
   groupExpenses,
   isOverdue,
+  isPastDue,
   parseExpenseFilter,
+  showsPaidExpenses,
   summarizeExpenses,
 } from "../domain/expense-month";
 import {
@@ -122,6 +124,24 @@ describe("isOverdue", () => {
     expect(isOverdue(ELECTRICITY, "2026-12-13")).toBe(true);
     expect(isOverdue(ELECTRICITY, "2026-12-12")).toBe(false);
     expect(isOverdue(RENT, "2026-12-31")).toBe(false);
+  });
+});
+
+describe("isPastDue", () => {
+  it("is true once the date has passed, paid or not", () => {
+    expect(isPastDue(RENT, "2026-12-02")).toBe(true);
+    expect(isPastDue(ELECTRICITY, "2026-12-13")).toBe(true);
+    expect(isPastDue(ELECTRICITY, "2026-12-12")).toBe(false);
+  });
+});
+
+describe("showsPaidExpenses", () => {
+  it.each([
+    ["all", true],
+    ["recurring", true],
+    ["unpaid", false],
+  ] as const)("is %j → %j", (filter, expected) => {
+    expect(showsPaidExpenses(filter)).toBe(expected);
   });
 });
 

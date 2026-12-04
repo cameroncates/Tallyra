@@ -165,3 +165,21 @@ export async function listRecentExpensesForSuggestions(
     lastUsedOn: toCalendarDate(row.date),
   }));
 }
+
+/**
+ * Marks one of the user's paid expenses as unpaid again. Returns null when there is no
+ * such live expense of theirs.
+ */
+export async function markExpenseUnpaid(
+  userId: string,
+  expenseId: string,
+): Promise<Expense | null> {
+  const { count } = await db.expense.updateMany({
+    where: { id: expenseId, userId, deletionId: null },
+    data: { paidOn: null },
+  });
+  if (count === 0) {
+    return null;
+  }
+  return findExpense(userId, expenseId);
+}

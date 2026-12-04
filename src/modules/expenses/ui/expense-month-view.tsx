@@ -7,15 +7,19 @@ import { EmptyState } from "@/shared/ui/empty-state";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { Expense } from "../domain/expense";
 import type { ExpenseSuggestion } from "../domain/expense-suggestions";
+import type { ExpenseView } from "../domain/expense-view";
 import {
   defaultExpenseDate,
   filterExpenses,
   groupExpenses,
+  showsPaidExpenses,
   summarizeExpenses,
   type ExpenseFilter,
 } from "../domain/expense-month";
 import { AddExpenseButton, ExpenseEditorProvider } from "./expense-editor";
+import { CompactExpenseList } from "./compact-expense-list";
 import { ExpenseFilters } from "./expense-filters";
+import { ExpenseViewToggle } from "./expense-view-toggle";
 import { ExpenseRow } from "./expense-row";
 import { ExpenseSummaryCard } from "./expense-summary-card";
 import { MonthSwitcher } from "./month-switcher";
@@ -55,6 +59,8 @@ interface ExpenseMonthViewProps {
   data: ExpenseMonth;
   /** Names used before, offered while typing a new expense's name. */
   suggestions: ExpenseSuggestion[];
+  /** Roomy rows or the compact checklist, as chosen on this device. */
+  view: ExpenseView;
   filter: ExpenseFilter;
   today: CalendarDate;
   currentMonth: MonthKey;
@@ -65,6 +71,7 @@ interface ExpenseMonthViewProps {
 export function ExpenseMonthView({
   data,
   suggestions,
+  view,
   filter,
   today,
   currentMonth,
@@ -73,7 +80,8 @@ export function ExpenseMonthView({
   const money = createMoneyFormatter(data.currency, locale);
   const dates = createDateFormatter(locale);
   const summary = summarizeExpenses(data.expenses);
-  const groups = groupExpenses(filterExpenses(data.expenses, filter));
+  const filtered = filterExpenses(data.expenses, filter);
+  const groups = groupExpenses(filtered);
   const isEmptyMonth = data.expenses.length === 0;
   const isFilteredEmpty = groups.due.length === 0 && groups.paid.length === 0;
 
@@ -118,16 +126,27 @@ export function ExpenseMonthView({
             />
 
             <div className="flex flex-col gap-5">
-              <ExpenseFilters
-                month={data.month}
-                active={filter}
-                unpaidCount={summary.unpaidCount}
-              />
+              <div className="flex items-center justify-between gap-3">
+                <ExpenseFilters
+                  month={data.month}
+                  active={filter}
+                  unpaidCount={summary.unpaidCount}
+                />
+                <ExpenseViewToggle view={view} />
+              </div>
 
               {isFilteredEmpty ? (
                 <p className="border-border text-muted rounded-2xl border border-dashed px-4 py-10 text-center text-[15px]">
                   {FILTERED_EMPTY_MESSAGES[filter]}
                 </p>
+              ) : view === "compact" ? (
+                <CompactExpenseList
+                  expenses={filtered}
+                  showsPaid={showsPaidExpenses(filter)}
+                  today={today}
+                  money={money}
+                  dates={dates}
+                />
               ) : (
                 <>
                   <ExpenseGroup

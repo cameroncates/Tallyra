@@ -22,15 +22,15 @@ export function ExpenseFilters({
   unpaidCount,
 }: ExpenseFiltersProps) {
   return (
-    <nav aria-label="Filter expenses">
-      <ul className="flex flex-wrap gap-2">
+    <nav aria-label="Filter expenses" className="min-w-0">
+      <ul className="flex [scrollbar-width:none] gap-2 overflow-x-auto md:flex-wrap md:overflow-visible">
         {EXPENSE_FILTERS.map((filter) => (
           <li key={filter}>
             <Link
               href={expensesHref({ month, filter })}
               scroll={false}
               aria-current={filter === active ? "page" : undefined}
-              className="border-border bg-surface text-ink-soft hover:bg-surface-muted aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-surface flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors aria-[current=page]:font-semibold"
+              className="border-border bg-surface text-ink-soft hover:bg-surface-muted aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-surface flex min-h-11 shrink-0 items-center rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors aria-[current=page]:font-semibold md:px-4"
             >
               {FILTER_LABELS[filter]}
               {filter === "unpaid" && unpaidCount > 0

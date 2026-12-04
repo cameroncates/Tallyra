@@ -9,6 +9,7 @@ import { monthKeyOf } from "@/shared/lib/month";
 import {
   createExpense,
   markExpensePaid,
+  markExpenseUnpaid,
   updateExpense,
 } from "../data/expense-repository";
 import {
@@ -223,6 +224,23 @@ export async function markPaid(
     paymentDate(date, today()),
   );
   if (!paid) {
+    return NOT_FOUND;
+  }
+
+  refresh();
+  return { ok: true };
+}
+
+/** Marks a paid expense as unpaid again, e.g. after ticking it by mistake. */
+export async function markUnpaid(
+  expenseId: string,
+): Promise<ExpenseActionResult> {
+  if (typeof expenseId !== "string" || expenseId === "") {
+    return NOT_FOUND;
+  }
+
+  const user = await getCurrentUser();
+  if (!(await markExpenseUnpaid(user.id, expenseId))) {
     return NOT_FOUND;
   }
 

@@ -44,6 +44,11 @@ export function parseExpenseFilter(value: unknown): ExpenseFilter {
   );
 }
 
+/** Whether a filter can include paid expenses, so a list knows to offer a place for them. */
+export function showsPaidExpenses(filter: ExpenseFilter): boolean {
+  return filter !== "unpaid";
+}
+
 export function filterExpenses(
   expenses: readonly Expense[],
   filter: ExpenseFilter,
@@ -75,9 +80,14 @@ export function groupExpenses(expenses: readonly Expense[]): ExpenseGroups {
   };
 }
 
+/** The due date has passed, whether or not the expense is paid. */
+export function isPastDue(expense: Expense, today: CalendarDate): boolean {
+  return expense.date < today;
+}
+
 /** An unpaid expense whose due date has passed. */
 export function isOverdue(expense: Expense, today: CalendarDate): boolean {
-  return !isPaid(expense) && expense.date < today;
+  return !isPaid(expense) && isPastDue(expense, today);
 }
 
 /** The date a new expense starts with: today when viewing this month, else the month's first day. */

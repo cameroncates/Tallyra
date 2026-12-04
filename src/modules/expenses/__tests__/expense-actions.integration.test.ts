@@ -8,6 +8,7 @@ import {
   addExpense,
   editExpense,
   markPaid,
+  markUnpaid,
   removeExpense,
   undoRemoveExpense,
 } from "../application/expense-actions";
@@ -359,6 +360,43 @@ describe("expense actions", () => {
 
       expect(await markPaid(theirs.id)).toMatchObject({ ok: false });
       expect((await findExpense(someoneElse.id, theirs.id))?.paidOn).toBeNull();
+    });
+  });
+
+  describe("markUnpaid", () => {
+    it("clears the payment date of a paid expense", async () => {
+      const user = await signIn();
+      const expense = await createExpense(user.id, buildNewExpense());
+
+      expect(await markUnpaid(expense.id)).toEqual({ ok: true });
+      expect((await findExpense(user.id, expense.id))?.paidOn).toBeNull();
+      expect(refreshMock).toHaveBeenCalledOnce();
+    });
+
+    it("round-trips with markPaid", async () => {
+      const user = await signIn();
+      const expense = await createExpense(user.id, buildNewExpense());
+
+      await markUnpaid(expense.id);
+      await markPaid(expense.id);
+
+      expect((await findExpense(user.id, expense.id))?.paidOn).toBe(
+        "2026-12-01",
+      );
+    });
+
+    it("can't touch someone else's or a deleted expense", async () => {
+      const user = await signIn();
+      const someoneElse = await createTestUser();
+      const theirs = await createExpense(someoneElse.id, buildNewExpense());
+      const mine = await createExpense(user.id, buildNewExpense());
+      await removeExpense(mine.id);
+
+      expect(await markUnpaid(theirs.id)).toMatchObject({ ok: false });
+      expect(await markUnpaid(mine.id)).toMatchObject({ ok: false });
+      expect((await findExpense(someoneElse.id, theirs.id))?.paidOn).toBe(
+        "2026-12-01",
+      );
     });
   });
 });

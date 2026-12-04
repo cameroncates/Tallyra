@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { prefersReducedMotion } from "@/shared/lib/motion";
 import { CURRENT_MONTH_ATTRIBUTE } from "./current-month-marker";
 
 /** Centers the current month's column in the board, if the board shows it. */
@@ -20,10 +21,6 @@ function scrollToCurrentMonth(board: HTMLElement, behavior: ScrollBehavior) {
   } else {
     board.scrollLeft = left;
   }
-}
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 interface YearBoardProps {
