@@ -1,6 +1,5 @@
 import "server-only";
 import { getCurrentUser } from "@/modules/auth/application/current-user";
-import type { CalendarDate } from "@/shared/lib/date";
 import { monthKeyOf, type MonthKey } from "@/shared/lib/month";
 import { listExpensesBetweenMonths } from "../data/expense-repository";
 import {
@@ -24,6 +23,7 @@ export interface ExpenseYear {
   year: number;
   /** Every amount below is in this currency. */
   currency: string;
+  /** The working month: the calendar month, or the one after the last completed. */
   currentMonth: MonthKey;
   /** January to December. */
   months: YearMonth[];
@@ -31,17 +31,16 @@ export interface ExpenseYear {
 }
 
 /**
- * The signed-in person's year, month by month. Months already reached get their
- * bills filled in first, exactly as opening each month would, so nothing is missing
- * from the totals. Months still to come show the bills scheduled in them, worked out
+ * The signed-in person's year, month by month, as of their working month (`currentMonth`).
+ * Months already reached get their bills filled in first, exactly as opening each month
+ * would, so nothing is missing from the totals. Months still to come show the bills scheduled in them, worked out
  * on the fly: looking ahead never writes anything.
  */
 export async function getExpenseYear(
   year: number,
-  today: CalendarDate,
+  currentMonth: MonthKey,
 ): Promise<ExpenseYear> {
   const user = await getCurrentUser();
-  const currentMonth = monthKeyOf(today);
   const months = monthsOfYear(year);
   const reached = months.filter((month) => month <= currentMonth);
   const upcoming = months.filter((month) => month > currentMonth);

@@ -20,7 +20,7 @@ vi.mock("@/modules/auth/application/current-user", () => ({
 }));
 
 const getCurrentUserMock = vi.mocked(getCurrentUser);
-const TODAY = "2026-12-13";
+const WORKING_MONTH = "2026-12";
 
 const RENT = {
   name: "Rent",
@@ -57,7 +57,7 @@ describe("getExpenseYear", () => {
   it("returns January to December, each with where it stands", async () => {
     await signIn();
 
-    const year = await getExpenseYear(2026, TODAY);
+    const year = await getExpenseYear(2026, WORKING_MONTH);
 
     expect(year.months.map((month) => month.month)).toHaveLength(12);
     expect(monthOf(year, "2026-11").status).toBe("past");
@@ -77,7 +77,7 @@ describe("getExpenseYear", () => {
       }),
     );
 
-    const year = await getExpenseYear(2026, TODAY);
+    const year = await getExpenseYear(2026, WORKING_MONTH);
 
     expect(
       monthOf(year, "2026-11")
@@ -99,7 +99,7 @@ describe("getExpenseYear", () => {
     await createRecurringExpense(user.id, RENT, "2026-10-01");
     const before = await db.expense.count();
 
-    const year = await getExpenseYear(2027, TODAY);
+    const year = await getExpenseYear(2027, WORKING_MONTH);
 
     expect(year.months.every((month) => month.status === "upcoming")).toBe(
       true,
@@ -118,6 +118,46 @@ describe("getExpenseYear", () => {
     expect(await listExpensesForMonth(user.id, "2027-03")).toEqual([]);
   });
 
+  it("counts what's spent ahead, but not bills created by opening a month", async () => {
+    const user = await signIn();
+    await createRecurringExpense(user.id, RENT, "2026-10-01");
+    await ensureRecurringExpensesForMonth(user.id, "2027-02");
+    await createExpense(
+      user.id,
+      buildNewExpense({
+        name: "Flights",
+        category: "travel",
+        amountMinor: 64000,
+        date: "2027-02-10",
+        paidOn: null,
+      }),
+    );
+
+    const year = await getExpenseYear(2027, WORKING_MONTH);
+
+    expect(year.summary).toMatchObject({
+      monthCount: 2,
+      totalMinor: 64000,
+      billsMinor: 0,
+    });
+  });
+
+  it("follows the working month, not the calendar", async () => {
+    const user = await signIn();
+    await createRecurringExpense(user.id, RENT, "2026-10-01");
+
+    const year = await getExpenseYear(2027, "2027-01");
+
+    expect(monthOf(year, "2027-01").status).toBe("current");
+    expect(monthOf(year, "2027-01").expenses).toEqual([
+      expect.objectContaining({
+        name: "Rent",
+        id: expect.not.stringMatching(/^planned:/),
+      }),
+    ]);
+    expect(year.summary.totalMinor).toBe(145000);
+  });
+
   it("doesn't plan a bill month that was deleted, or one already opened, twice", async () => {
     const user = await signIn();
     await createRecurringExpense(user.id, RENT, "2026-10-01");
@@ -126,7 +166,7 @@ describe("getExpenseYear", () => {
     const [february] = await listExpensesForMonth(user.id, "2027-02");
     await deleteExpense(user.id, february!.id, "thisMonth");
 
-    const year = await getExpenseYear(2027, TODAY);
+    const year = await getExpenseYear(2027, WORKING_MONTH);
 
     expect(monthOf(year, "2027-02").expenses).toEqual([]);
     expect(monthOf(year, "2027-03").expenses).toEqual([
@@ -146,7 +186,7 @@ describe("getExpenseYear", () => {
       "2026-10-01",
     );
 
-    const year = await getExpenseYear(2027, TODAY);
+    const year = await getExpenseYear(2027, WORKING_MONTH);
 
     expect(monthOf(year, "2027-01").expenses).toHaveLength(1);
     expect(monthOf(year, "2027-02").expenses).toEqual([]);
@@ -157,8 +197,8 @@ describe("getExpenseYear", () => {
     const someoneElse = await createTestUser();
     await createRecurringExpense(someoneElse.id, RENT, "2026-10-01");
 
-    const year = await getExpenseYear(2026, TODAY);
-    const nextYear = await getExpenseYear(2027, TODAY);
+    const year = await getExpenseYear(2026, WORKING_MONTH);
+    const nextYear = await getExpenseYear(2027, WORKING_MONTH);
 
     expect(year.months.flatMap((month) => month.expenses)).toEqual([]);
     expect(nextYear.months.flatMap((month) => month.expenses)).toEqual([]);

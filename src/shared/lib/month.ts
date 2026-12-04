@@ -21,19 +21,6 @@ export function toMonthKey(year: number, month: number): MonthKey {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
-/** The month that `now` falls in for someone in `timeZone`. */
-export function currentMonthKey(now: Date, timeZone: string): MonthKey {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "numeric",
-  }).formatToParts(now);
-  const year = Number(parts.find((part) => part.type === "year")?.value);
-  const month = Number(parts.find((part) => part.type === "month")?.value);
-
-  return toMonthKey(year, month);
-}
-
 export function previousMonthKey(monthKey: MonthKey): MonthKey {
   const { year, month } = parseMonthKey(monthKey);
   return month === 1 ? toMonthKey(year - 1, 12) : toMonthKey(year, month - 1);

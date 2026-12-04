@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildYearMonth,
   isPlannedExpense,
+  isSpentAhead,
   monthsOfYear,
   plannedBillsForMonth,
   summarizeYear,
@@ -82,6 +83,18 @@ describe("plannedBillsForMonth", () => {
   });
 });
 
+describe("isSpentAhead", () => {
+  it("counts one-offs and bills paid early, never an unpaid bill", () => {
+    expect(isSpentAhead({ recurringExpenseId: null, paidOn: null })).toBe(true);
+    expect(
+      isSpentAhead({ recurringExpenseId: "bill-rent", paidOn: "2026-12-30" }),
+    ).toBe(true);
+    expect(
+      isSpentAhead({ recurringExpenseId: "bill-rent", paidOn: null }),
+    ).toBe(false);
+  });
+});
+
 describe("summarizeYear", () => {
   const months = [
     buildYearMonth("2026-10", "past", [
@@ -109,6 +122,7 @@ describe("summarizeYear", () => {
     ]),
     buildYearMonth("2026-12", "upcoming", [
       buildExpense({
+        id: "planned:bill-rent:2026-12",
         amountMinor: 145000,
         category: "housing",
         recurringExpenseId: "bill-rent",
@@ -167,6 +181,50 @@ describe("summarizeYear", () => {
     ];
     // $1,710.00 over October to December.
     expect(summarizeYear(withGap).monthlyAverageMinor).toBe(57000);
+  });
+
+  it("counts what's spent ahead in an upcoming month, but not its unpaid bills", () => {
+    const withSpentAhead = [
+      ...months.slice(0, 2),
+      buildYearMonth("2026-12", "upcoming", [
+        ...months[2]!.expenses,
+        // A bill month that exists because the month was opened, still unpaid.
+        buildExpense({
+          amountMinor: 6000,
+          category: "internet",
+          recurringExpenseId: "bill-net",
+          paidOn: null,
+        }),
+        buildExpense({
+          amountMinor: 4000,
+          category: "subscriptions",
+          recurringExpenseId: "bill-music",
+          paidOn: "2026-11-20",
+        }),
+        buildExpense({ amountMinor: 12000, category: "gifts", paidOn: null }),
+      ]),
+    ];
+    const summary = summarizeYear(withSpentAhead);
+
+    expect(summary).toMatchObject({
+      monthCount: 3,
+      totalMinor: 335000,
+      unpaidMinor: 163000,
+      unpaidCount: 3,
+      // $3,350.00 over October to December.
+      monthlyAverageMinor: 111667,
+      billsMinor: 300000,
+      everydayMinor: 35000,
+    });
+  });
+
+  it("stops counting at the last month with anything spent ahead", () => {
+    const withEmptyFuture = [
+      ...months.slice(0, 2),
+      buildYearMonth("2026-12", "upcoming", []),
+    ];
+    expect(summarizeYear(withEmptyFuture).monthCount).toBe(2);
+    expect(summarizeYear(withEmptyFuture).monthlyAverageMinor).toBe(159500);
   });
 
   it("is empty when nothing has been spent yet", () => {

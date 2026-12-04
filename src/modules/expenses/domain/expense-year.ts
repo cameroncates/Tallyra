@@ -27,7 +27,10 @@ export interface CategoryTotal {
 }
 
 export interface YearSummary {
-  /** Months counted: the ones already spent or being spent. */
+  /**
+   * Months counted: the ones already spent or being spent, through the last month with
+   * anything spent ahead.
+   */
   monthCount: number;
   totalMinor: number;
   paidMinor: number;
@@ -100,20 +103,38 @@ export function buildYearMonth(
 }
 
 /**
- * The year so far: every month already spent or being spent. Upcoming months only
- * hold plans, so they're not spending yet and are left out.
+ * Whether an expense in a month still to come is already spending: a one-off someone
+ * entered ahead, or a bill paid early. Its unpaid bills are only a forecast, whether
+ * planned on the fly or created by opening the month, so browsing ahead never changes
+ * the totals.
+ */
+export function isSpentAhead(
+  expense: Pick<Expense, "recurringExpenseId" | "paidOn">,
+): boolean {
+  return expense.recurringExpenseId === null || expense.paidOn !== null;
+}
+
+/**
+ * The year's spending: every month already spent or being spent, plus what's been
+ * spent ahead in the months still to come.
  */
 export function summarizeYear(
   months: readonly YearMonth[],
   topCategoryCount = 5,
 ): YearSummary {
-  const counted = months.filter((month) => month.status !== "upcoming");
-  const firstWithExpenses = counted.findIndex(
-    (month) => month.expenses.length > 0,
+  const entered = months.map((month) =>
+    month.status === "upcoming"
+      ? month.expenses.filter(isSpentAhead)
+      : month.expenses,
   );
+  const lastCounted = months.findLastIndex(
+    (month, index) => month.status !== "upcoming" || entered[index]!.length > 0,
+  );
+  const counted = entered.slice(0, lastCounted + 1);
+  const firstWithExpenses = counted.findIndex((list) => list.length > 0);
   const averagedMonths =
     firstWithExpenses === -1 ? 0 : counted.length - firstWithExpenses;
-  const expenses = counted.flatMap((month) => month.expenses);
+  const expenses = counted.flat();
   const amounts = (list: readonly Expense[]) =>
     sumMinorUnits(list.map((expense) => expense.amountMinor));
 

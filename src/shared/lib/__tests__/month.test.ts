@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  currentMonthKey,
   formatMonthLabel,
   toMonthKey,
   yearPage,
@@ -23,15 +22,6 @@ describe("parseMonthKey", () => {
       expect(() => parseMonthKey(monthKey)).toThrow(RangeError);
     },
   );
-});
-
-describe("currentMonthKey", () => {
-  it("uses the given time zone at a month boundary", () => {
-    const newYearUtc = new Date("2027-01-01T02:00:00Z");
-
-    expect(currentMonthKey(newYearUtc, "UTC")).toBe("2027-01");
-    expect(currentMonthKey(newYearUtc, "America/New_York")).toBe("2026-12");
-  });
 });
 
 describe("previousMonthKey", () => {
