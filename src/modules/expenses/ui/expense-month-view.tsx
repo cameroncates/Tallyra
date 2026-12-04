@@ -21,6 +21,7 @@ import {
   currentWorkingMonth,
   monthActions,
   previewCompletion,
+  type CompletionPreview,
   type MonthAction,
   type MonthProgress,
 } from "../domain/month-completion";
@@ -87,6 +88,8 @@ interface ExpenseMonthViewProps {
   completion: MonthCompletionSummary | null;
   /** The last completed month's completion, which "Reopen" describes. */
   lastCompletion: MonthCompletionSummary | null;
+  /** What completing the missed month would do, when there is one. */
+  missedMonthPreview: CompletionPreview | null;
   locale: string;
 }
 
@@ -101,8 +104,10 @@ function monthNamesOf(month: string, locale: string) {
 function monthOptionsFor(
   actions: MonthAction[],
   context: {
+    viewedMonth: ExpenseMonth["month"];
     expenses: ExpenseMonth["expenses"];
     lastCompletion: MonthCompletionSummary | null;
+    missedMonthPreview: CompletionPreview | null;
     money: MoneyFormatter;
     locale: string;
   },
@@ -117,24 +122,30 @@ function monthOptionsFor(
         detail: reopenMonthDetail(
           names,
           context.lastCompletion?.returnableCount ?? 0,
+          action.changesCurrentMonth,
         ),
         available: true,
         names,
       };
     }
-    // Completing is only ever offered for the month being viewed.
-    const preview = previewCompletion(context.expenses);
+    // Besides the month on screen, only the missed month can be completed.
+    const preview =
+      action.month === context.viewedMonth
+        ? previewCompletion(context.expenses)
+        : context.missedMonthPreview;
     return {
       kind: "complete",
       month: action.month,
       title: `Complete ${names.month}`,
-      detail: action.available
-        ? completeMonthDetail(
-            names,
-            preview,
-            context.money.format(preview.carriedAmountMinor),
-          )
-        : completeMonthLaterDetail(names.month),
+      detail:
+        action.available && preview
+          ? completeMonthDetail(
+              names,
+              preview,
+              context.money.format(preview.carriedAmountMinor),
+              action.changesCurrentMonth,
+            )
+          : completeMonthLaterDetail(names.month),
       available: action.available,
       names,
     };
@@ -151,6 +162,7 @@ export function ExpenseMonthView({
   progress,
   completion,
   lastCompletion,
+  missedMonthPreview,
   locale,
 }: ExpenseMonthViewProps) {
   const currentMonth = currentWorkingMonth(
@@ -164,12 +176,19 @@ export function ExpenseMonthView({
   const groups = groupExpenses(filtered);
   const isEmptyMonth = data.expenses.length === 0;
   const isFilteredEmpty = groups.due.length === 0 && groups.paid.length === 0;
-  const monthOptions = monthOptionsFor(monthActions(data.month, progress), {
-    expenses: data.expenses,
-    lastCompletion,
-    money,
-    locale,
-  });
+  const monthOptions = monthOptionsFor(
+    monthActions(data.month, progress, {
+      missedMonthHasCarry: (missedMonthPreview?.carriedCount ?? 0) > 0,
+    }),
+    {
+      viewedMonth: data.month,
+      expenses: data.expenses,
+      lastCompletion,
+      missedMonthPreview,
+      money,
+      locale,
+    },
+  );
   const nextMonthName = monthNamesOf(data.month, locale).nextMonth;
   const completedNote = completion ? (
     <MonthCompletedNote

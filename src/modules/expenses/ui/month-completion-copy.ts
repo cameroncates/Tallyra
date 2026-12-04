@@ -7,11 +7,15 @@ export interface MonthNames {
   nextMonth: string;
 }
 
-/** What "Complete December" will do, said before it's chosen. */
+/**
+ * What "Complete December" will do, said before it's chosen. Completing a missed month
+ * doesn't change the current month: the calendar already moved on.
+ */
 export function completeMonthDetail(
   names: MonthNames,
   preview: CompletionPreview,
   carriedAmount: string,
+  changesCurrentMonth: boolean,
 ): string {
   const moves =
     preview.carriedCount > 0
@@ -21,7 +25,10 @@ export function completeMonthDetail(
     preview.unpaidBillCount > 0
       ? ` ${formatCount(preview.unpaidBillCount, "unpaid bill stays", "unpaid bills stay")} in ${names.month}.`
       : "";
-  return `${moves}${stays} ${names.nextMonth} becomes your current month.`;
+  const current = changesCurrentMonth
+    ? ` ${names.nextMonth} becomes your current month.`
+    : "";
+  return `${moves}${stays}${current}`;
 }
 
 /** Why "Complete January" is greyed out while January hasn't started. */
@@ -33,12 +40,19 @@ export function completeMonthLaterDetail(monthName: string): string {
 export function reopenMonthDetail(
   names: MonthNames,
   returnableCount: number,
+  changesCurrentMonth: boolean,
 ): string {
   const returns =
     returnableCount > 0
-      ? `Bring back the ${formatCount(returnableCount, "unpaid expense", "unpaid expenses")} moved to ${names.nextMonth}. `
+      ? `Bring back the ${formatCount(returnableCount, "unpaid expense", "unpaid expenses")} moved to ${names.nextMonth}.`
       : "";
-  return `${returns}${names.month} becomes your current month again.`;
+  const current = changesCurrentMonth
+    ? `${names.month} becomes your current month again.`
+    : "";
+  return (
+    [returns, current].filter(Boolean).join(" ") ||
+    `${names.month} is no longer marked completed.`
+  );
 }
 
 export function monthCompletedMessage(

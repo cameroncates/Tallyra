@@ -10,10 +10,12 @@ import {
 import { getExpenseMonth } from "../application/get-expense-month";
 import { getExpenseSuggestions } from "../application/get-expense-suggestions";
 import {
+  getCompletionPreview,
   getMonthCompletion,
   getMonthProgress,
 } from "../application/get-month-completion";
 import { parseExpenseFilter } from "../domain/expense-month";
+import { missedMonth } from "../domain/month-completion";
 import { EXPENSE_VIEW_COOKIE, parseExpenseView } from "../domain/expense-view";
 import { FILTER_PARAM, MONTH_PARAM } from "../domain/routes";
 import { ExpenseMonthView } from "./expense-month-view";
@@ -39,18 +41,26 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
     ? requestedMonth
     : progress.workingMonth;
   const { lastCompletedMonth } = progress;
+  const missed = missedMonth(progress);
 
   // Independent reads, so they run side by side.
-  const [data, suggestions, cookieStore, completion, lastCompletion] =
-    await Promise.all([
-      getExpenseMonth(month),
-      getExpenseSuggestions(),
-      cookies(),
-      getMonthCompletion(month),
-      lastCompletedMonth && lastCompletedMonth !== month
-        ? getMonthCompletion(lastCompletedMonth)
-        : null,
-    ]);
+  const [
+    data,
+    suggestions,
+    cookieStore,
+    completion,
+    lastCompletion,
+    missedMonthPreview,
+  ] = await Promise.all([
+    getExpenseMonth(month),
+    getExpenseSuggestions(),
+    cookies(),
+    getMonthCompletion(month),
+    lastCompletedMonth && lastCompletedMonth !== month
+      ? getMonthCompletion(lastCompletedMonth)
+      : null,
+    missed ? getCompletionPreview(missed) : null,
+  ]);
 
   return (
     <ExpenseMonthView
@@ -64,6 +74,7 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
       lastCompletion={
         lastCompletedMonth === month ? completion : lastCompletion
       }
+      missedMonthPreview={missedMonthPreview}
       locale={DEFAULT_LOCALE}
     />
   );

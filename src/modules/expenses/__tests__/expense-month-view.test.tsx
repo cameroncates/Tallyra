@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markPaid, markUnpaid } from "../application/expense-actions";
 import { chooseExpenseView } from "../application/expense-view-actions";
 import type { MonthCompletionSummary } from "../application/get-month-completion";
+import type { CompletionPreview } from "../domain/month-completion";
 import {
   completeMonth,
   reopenMonth,
@@ -96,6 +97,7 @@ function renderMonth({
   lastCompletedMonth = null,
   completion = null,
   lastCompletion = null,
+  missedMonthPreview = null,
   view = "comfortable",
 }: {
   data?: ExpenseMonth;
@@ -106,6 +108,7 @@ function renderMonth({
   lastCompletedMonth?: string | null;
   completion?: MonthCompletionSummary | null;
   lastCompletion?: MonthCompletionSummary | null;
+  missedMonthPreview?: CompletionPreview | null;
   view?: ExpenseView;
 } = {}) {
   return render(
@@ -119,6 +122,7 @@ function renderMonth({
         progress={{ calendarMonth: currentMonth, lastCompletedMonth }}
         completion={completion}
         lastCompletion={lastCompletion}
+        missedMonthPreview={missedMonthPreview}
         locale="en-US"
       />
     </ToastProvider>,
@@ -535,6 +539,71 @@ describe("ExpenseMonthView", () => {
         within(menu).getByRole("button", { name: /^Complete January/ }),
       ).toBeDisabled();
       expect(within(menu).getByText("Available from January 1.")).toBeVisible();
+    });
+
+    it("in a new month, offers completing the month that was missed", async () => {
+      vi.mocked(completeMonth).mockResolvedValue({
+        ok: true,
+        carriedCount: 2,
+        nextMonth: "2027-01",
+      });
+      renderMonth({
+        data: { ...DECEMBER, month: "2027-01", expenses: [] },
+        today: "2027-01-03",
+        currentMonth: "2027-01",
+        missedMonthPreview: {
+          carriedCount: 2,
+          carriedAmountMinor: 33710,
+          unpaidBillCount: 1,
+        },
+      });
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Month options" }),
+      );
+      const menu = screen.getByRole("dialog", { name: "January 2027" });
+      const completeDecember = within(menu).getByRole("button", {
+        name: /^Complete December/,
+      });
+
+      expect(completeDecember).toHaveTextContent(
+        "Move 2 unpaid expenses ($337.10) to January. 1 unpaid bill stays in December.",
+      );
+      expect(completeDecember).not.toHaveTextContent("current month");
+      expect(
+        within(menu).getByRole("button", { name: /^Complete January/ }),
+      ).toBeEnabled();
+
+      await userEvent.click(completeDecember);
+
+      expect(completeMonth).toHaveBeenCalledWith("2026-12");
+      expect(routerPush).toHaveBeenCalledWith("/expenses?month=2027-01");
+      expect(
+        await screen.findByText(
+          "December completed · 2 expenses moved to January",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("doesn't offer a missed month with nothing to move", async () => {
+      renderMonth({
+        data: { ...DECEMBER, month: "2027-01", expenses: [] },
+        currentMonth: "2027-01",
+        missedMonthPreview: {
+          carriedCount: 0,
+          carriedAmountMinor: 0,
+          unpaidBillCount: 2,
+        },
+      });
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Month options" }),
+      );
+      const menu = screen.getByRole("dialog", { name: "January 2027" });
+
+      expect(
+        within(menu).queryByRole("button", { name: /^Complete December/ }),
+      ).not.toBeInTheDocument();
     });
 
     it("marks a completed month and says what moved", () => {

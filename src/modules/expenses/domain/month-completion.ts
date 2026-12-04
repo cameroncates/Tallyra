@@ -1,6 +1,10 @@
 import { addMonths, type CalendarDate } from "@/shared/lib/date";
 import { sumMinorUnits } from "@/shared/lib/money";
-import { nextMonthKey, type MonthKey } from "@/shared/lib/month";
+import {
+  nextMonthKey,
+  previousMonthKey,
+  type MonthKey,
+} from "@/shared/lib/month";
 import type { Expense } from "./expense";
 
 /**
@@ -24,8 +28,20 @@ export interface MonthProgress {
 }
 
 /**
- * Only the working month can be completed, and not before it has started, so a few
- * clicks can never push the app months ahead.
+ * The month before the working one, when it was never completed: the calendar moved on
+ * before the person got to it. It can still be completed, so its unpaid expenses don't
+ * have to be moved by hand. Older months are left as they are.
+ */
+export function missedMonth(progress: MonthProgress): MonthKey | null {
+  const previous = previousMonthKey(
+    currentWorkingMonth(progress.calendarMonth, progress.lastCompletedMonth),
+  );
+  return previous === progress.lastCompletedMonth ? null : previous;
+}
+
+/**
+ * The working month can be completed once it has started, so a few clicks can never
+ * push the app months ahead. The missed month can be completed too.
  */
 export function canCompleteMonth(
   month: MonthKey,
@@ -35,7 +51,10 @@ export function canCompleteMonth(
     progress.calendarMonth,
     progress.lastCompletedMonth,
   );
-  return month === workingMonth && month <= progress.calendarMonth;
+  return (
+    (month === workingMonth && month <= progress.calendarMonth) ||
+    month === missedMonth(progress)
+  );
 }
 
 /**
@@ -53,34 +72,75 @@ export function canReopenMonth(
 }
 
 export type MonthAction =
-  | { kind: "complete"; month: MonthKey; available: boolean }
-  | { kind: "reopen"; month: MonthKey };
+  | {
+      kind: "complete";
+      month: MonthKey;
+      available: boolean;
+      /** False for the missed month: the next month is already the current one. */
+      changesCurrentMonth: boolean;
+    }
+  | {
+      kind: "reopen";
+      month: MonthKey;
+      /** False for a month completed after it ended: the calendar has moved on. */
+      changesCurrentMonth: boolean;
+    };
+
+interface MonthActionsOptions {
+  /** Whether the missed month has unpaid one-off expenses; it's only offered if so. */
+  missedMonthHasCarry?: boolean;
+}
 
 /**
  * What the Month options menu offers while viewing `viewedMonth`: in the working month,
- * reopening the month before (when allowed) and completing this one (greyed out until it
- * starts); in the last completed month, reopening it. Other months offer nothing.
+ * reopening the month before (when allowed) or completing it if it was missed, then
+ * completing this one (greyed out until it starts); in the last completed month,
+ * reopening it; in the missed month, completing it. Other months offer nothing.
  */
 export function monthActions(
   viewedMonth: MonthKey,
   progress: MonthProgress,
+  { missedMonthHasCarry = false }: MonthActionsOptions = {},
 ): MonthAction[] {
   const { calendarMonth, lastCompletedMonth } = progress;
   const workingMonth = currentWorkingMonth(calendarMonth, lastCompletedMonth);
   const reopen: MonthAction[] =
     lastCompletedMonth !== null && canReopenMonth(lastCompletedMonth, progress)
-      ? [{ kind: "reopen", month: lastCompletedMonth }]
+      ? [
+          {
+            kind: "reopen",
+            month: lastCompletedMonth,
+            changesCurrentMonth: lastCompletedMonth >= calendarMonth,
+          },
+        ]
+      : [];
+  const missed = missedMonth(progress);
+  const completeMissed: MonthAction[] =
+    missed !== null && missedMonthHasCarry
+      ? [
+          {
+            kind: "complete",
+            month: missed,
+            available: true,
+            changesCurrentMonth: false,
+          },
+        ]
       : [];
 
   if (viewedMonth === workingMonth) {
     return [
       ...reopen,
+      ...completeMissed,
       {
         kind: "complete",
         month: viewedMonth,
         available: canCompleteMonth(viewedMonth, progress),
+        changesCurrentMonth: true,
       },
     ];
+  }
+  if (viewedMonth === missed) {
+    return completeMissed;
   }
   return viewedMonth === lastCompletedMonth ? reopen : [];
 }

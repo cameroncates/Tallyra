@@ -5,6 +5,7 @@ import {
   carriedOverDate,
   currentWorkingMonth,
   isCarriedOnCompletion,
+  missedMonth,
   monthActions,
   previewCompletion,
 } from "../domain/month-completion";
@@ -46,11 +47,34 @@ describe("canCompleteMonth", () => {
     ).toBe(false);
   });
 
-  it("refuses months other than the working month", () => {
+  it("also allows the missed month, but no older one", () => {
     const progress = { calendarMonth: "2027-01", lastCompletedMonth: null };
+    expect(canCompleteMonth("2026-12", progress)).toBe(true);
+    expect(canCompleteMonth("2026-11", progress)).toBe(false);
+  });
+
+  it("refuses a missed month once it's completed, and months ahead", () => {
+    const progress = {
+      calendarMonth: "2027-01",
+      lastCompletedMonth: "2026-12",
+    };
     expect(canCompleteMonth("2026-12", progress)).toBe(false);
     expect(canCompleteMonth("2027-02", progress)).toBe(false);
   });
+});
+
+describe("missedMonth", () => {
+  it.each([
+    ["2027-01", null, "2026-12"],
+    ["2027-01", "2026-11", "2026-12"],
+    ["2027-01", "2026-12", null],
+    ["2026-12", "2026-12", null],
+  ])(
+    "calendar %s, last completed %s → missed %s",
+    (calendarMonth, lastCompletedMonth, expected) => {
+      expect(missedMonth({ calendarMonth, lastCompletedMonth })).toBe(expected);
+    },
+  );
 });
 
 describe("canReopenMonth", () => {
@@ -95,7 +119,14 @@ describe("monthActions", () => {
         calendarMonth: "2026-12",
         lastCompletedMonth: null,
       }),
-    ).toEqual([{ kind: "complete", month: "2026-12", available: true }]);
+    ).toEqual([
+      {
+        kind: "complete",
+        month: "2026-12",
+        available: true,
+        changesCurrentMonth: true,
+      },
+    ]);
   });
 
   it("after completing, offers reopening it and a not-yet completion of the next month", () => {
@@ -105,8 +136,13 @@ describe("monthActions", () => {
         lastCompletedMonth: "2026-12",
       }),
     ).toEqual([
-      { kind: "reopen", month: "2026-12" },
-      { kind: "complete", month: "2027-01", available: false },
+      { kind: "reopen", month: "2026-12", changesCurrentMonth: true },
+      {
+        kind: "complete",
+        month: "2027-01",
+        available: false,
+        changesCurrentMonth: true,
+      },
     ]);
   });
 
@@ -116,7 +152,44 @@ describe("monthActions", () => {
         calendarMonth: "2026-12",
         lastCompletedMonth: "2026-12",
       }),
-    ).toEqual([{ kind: "reopen", month: "2026-12" }]);
+    ).toEqual([
+      { kind: "reopen", month: "2026-12", changesCurrentMonth: true },
+    ]);
+  });
+
+  it("offers completing a missed month that has unpaid expenses, from it and from the working month", () => {
+    const progress = { calendarMonth: "2027-01", lastCompletedMonth: null };
+    const completeDecember = {
+      kind: "complete",
+      month: "2026-12",
+      available: true,
+      changesCurrentMonth: false,
+    };
+
+    expect(
+      monthActions("2027-01", progress, { missedMonthHasCarry: true }),
+    ).toEqual([
+      completeDecember,
+      {
+        kind: "complete",
+        month: "2027-01",
+        available: true,
+        changesCurrentMonth: true,
+      },
+    ]);
+    expect(
+      monthActions("2026-12", progress, { missedMonthHasCarry: true }),
+    ).toEqual([completeDecember]);
+    expect(monthActions("2026-12", progress)).toEqual([]);
+  });
+
+  it("after completing a missed month, offers reopening it without changing the current month", () => {
+    expect(
+      monthActions("2027-01", {
+        calendarMonth: "2027-01",
+        lastCompletedMonth: "2026-12",
+      })[0],
+    ).toEqual({ kind: "reopen", month: "2026-12", changesCurrentMonth: false });
   });
 
   it("offers nothing for other months", () => {

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/modules/auth/application/current-user";
 import { buildCurrentUser } from "@/modules/auth/__tests__/factories";
 import { createTestUser, resetDatabase } from "@/test/integration/database";
 import {
+  getCompletionPreview,
   getMonthCompletion,
   getMonthProgress,
 } from "../application/get-month-completion";
@@ -134,7 +135,8 @@ describe("completing and reopening a month", () => {
   it("refuses to complete a month twice, ahead of the calendar or out of turn", async () => {
     await signIn();
 
-    expect(await completeMonth("2026-11")).toMatchObject({ ok: false });
+    // November is the missed month; anything older is out of turn.
+    expect(await completeMonth("2026-10")).toMatchObject({ ok: false });
     expect(await completeMonth("2026-12")).toMatchObject({ ok: true });
     expect(await completeMonth("2026-12")).toMatchObject({ ok: false });
     // January is the working month now, but it hasn't started.
@@ -192,6 +194,46 @@ describe("completing and reopening a month", () => {
 
     today("2027-02-02");
     expect(await reopenMonth("2026-12")).toMatchObject({ ok: false });
+  });
+
+  it("completes a missed month once the next has started, without moving the current month", async () => {
+    const user = await signIn();
+    await seedDecember(user.id);
+    today("2027-01-03");
+
+    expect(await getCompletionPreview("2026-12")).toEqual({
+      carriedCount: 2,
+      carriedAmountMinor: 33710,
+      unpaidBillCount: 1,
+    });
+    expect(await completeMonth("2026-12")).toEqual({
+      ok: true,
+      carriedCount: 2,
+      nextMonth: "2027-01",
+    });
+
+    expect(
+      namesAndDates(await listExpensesForMonth(user.id, "2027-01")),
+    ).toEqual(["Plumber 2027-01-18", "Car service 2027-01-31"]);
+    expect(await getMonthProgress("2027-01-03")).toEqual({
+      calendarMonth: "2027-01",
+      lastCompletedMonth: "2026-12",
+      workingMonth: "2027-01",
+    });
+    // Once completed it's no longer missed, and it can be undone while January lasts.
+    expect(await completeMonth("2026-12")).toMatchObject({ ok: false });
+    expect(await reopenMonth("2026-12")).toEqual({
+      ok: true,
+      returnedCount: 2,
+    });
+  });
+
+  it("can't complete a month missed longer ago", async () => {
+    const user = await signIn();
+    await seedDecember(user.id);
+    today("2027-02-02");
+
+    expect(await completeMonth("2026-12")).toMatchObject({ ok: false });
   });
 
   it("keeps each person's months apart", async () => {

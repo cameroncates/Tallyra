@@ -3,12 +3,15 @@ import { getCurrentUser } from "@/modules/auth/application/current-user";
 import { DEFAULT_TIME_ZONE } from "@/shared/config/locale";
 import { currentCalendarDate, type CalendarDate } from "@/shared/lib/date";
 import { monthKeyOf, type MonthKey } from "@/shared/lib/month";
+import { listExpensesForMonth } from "../data/expense-repository";
 import {
   findLastCompletedMonth,
   findMonthCompletion,
 } from "../data/month-completion-repository";
 import {
   currentWorkingMonth,
+  previewCompletion,
+  type CompletionPreview,
   type MonthProgress,
 } from "../domain/month-completion";
 
@@ -56,4 +59,15 @@ export async function getMonthCompletion(
     carriedAmountMinor: record.carriedAmountMinor,
     returnableCount: record.returnableCount,
   };
+}
+
+/**
+ * What completing one of the signed-in person's months would do, for a month other
+ * than the one on screen (the missed month). Reading it never fills in any bills.
+ */
+export async function getCompletionPreview(
+  month: MonthKey,
+): Promise<CompletionPreview> {
+  const user = await getCurrentUser();
+  return previewCompletion(await listExpensesForMonth(user.id, month));
 }

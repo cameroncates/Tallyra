@@ -17,6 +17,7 @@ describe("month completion copy", () => {
         DECEMBER,
         { carriedCount: 3, carriedAmountMinor: 41210, unpaidBillCount: 2 },
         "$412.10",
+        true,
       ),
     ).toBe(
       "Move 3 unpaid expenses ($412.10) to January. 2 unpaid bills stay in December. January becomes your current month.",
@@ -26,6 +27,7 @@ describe("month completion copy", () => {
         DECEMBER,
         { carriedCount: 1, carriedAmountMinor: 18000, unpaidBillCount: 1 },
         "$180.00",
+        true,
       ),
     ).toBe(
       "Move 1 unpaid expense ($180.00) to January. 1 unpaid bill stays in December. January becomes your current month.",
@@ -35,8 +37,22 @@ describe("month completion copy", () => {
         DECEMBER,
         { carriedCount: 0, carriedAmountMinor: 0, unpaidBillCount: 0 },
         "$0.00",
+        true,
       ),
     ).toBe("Nothing unpaid to move. January becomes your current month.");
+  });
+
+  it("doesn't change the current month when completing a missed month", () => {
+    expect(
+      completeMonthDetail(
+        DECEMBER,
+        { carriedCount: 2, carriedAmountMinor: 33710, unpaidBillCount: 1 },
+        "$337.10",
+        false,
+      ),
+    ).toBe(
+      "Move 2 unpaid expenses ($337.10) to January. 1 unpaid bill stays in December.",
+    );
   });
 
   it("explains when a month can be completed", () => {
@@ -46,11 +62,18 @@ describe("month completion copy", () => {
   });
 
   it("says what reopening brings back", () => {
-    expect(reopenMonthDetail(DECEMBER, 3)).toBe(
+    expect(reopenMonthDetail(DECEMBER, 3, true)).toBe(
       "Bring back the 3 unpaid expenses moved to January. December becomes your current month again.",
     );
-    expect(reopenMonthDetail(DECEMBER, 0)).toBe(
+    expect(reopenMonthDetail(DECEMBER, 0, true)).toBe(
       "December becomes your current month again.",
+    );
+    // A month completed after it ended: January stays the current month.
+    expect(reopenMonthDetail(DECEMBER, 2, false)).toBe(
+      "Bring back the 2 unpaid expenses moved to January.",
+    );
+    expect(reopenMonthDetail(DECEMBER, 0, false)).toBe(
+      "December is no longer marked completed.",
     );
   });
 
