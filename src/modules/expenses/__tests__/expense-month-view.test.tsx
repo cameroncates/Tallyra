@@ -170,6 +170,59 @@ describe("ExpenseMonthView", () => {
     expect(screen.getByText("Recurring · Dec 1")).toBeInTheDocument();
   });
 
+  it("heads each group with its count, total and column labels", () => {
+    renderMonth();
+
+    const due = screen
+      .getByRole("heading", { name: "Still due" })
+      .closest("section")!;
+    expect(due).toHaveTextContent("Still due2 expenses$481.40");
+    expect(due).toHaveTextContent("ExpenseDue dateStatusAmount");
+    const paid = screen
+      .getByRole("heading", { name: "Paid" })
+      .closest("section")!;
+    expect(paid).toHaveTextContent("Paid2 expenses$1,662.35");
+  });
+
+  it("gives each row a status for the wider layout", () => {
+    renderMonth({
+      data: {
+        ...DECEMBER,
+        expenses: [
+          ...DECEMBER.expenses,
+          buildExpense({
+            name: "Water",
+            date: "2026-12-02",
+            paidOn: "2026-12-06",
+          }),
+          buildExpense({
+            name: "Phone plan",
+            date: "2026-12-20",
+            paidOn: "2026-12-10",
+          }),
+          buildExpense({ name: "Haircut", date: "2026-12-13", paidOn: null }),
+        ],
+      },
+    });
+
+    const row = (name: string) => screen.getByText(name).closest("li");
+    expect(row("Electricity")).toHaveTextContent("Dec 12Overdue");
+    expect(row("Car loan")).toHaveTextContent("Dec 15Due in 2 days");
+    expect(row("Haircut")).toHaveTextContent("Due today");
+    expect(row("Rent")).toHaveTextContent("Rent & housing·RecurringDec 1Paid$");
+    expect(row("Water")).toHaveTextContent("Paid late · Dec 6");
+    expect(row("Phone plan")).toHaveTextContent("Dec 20Paid Dec 10");
+    expect(
+      screen.getByRole("button", { name: "Mark Rent unpaid" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Mark Car loan paid" }),
+    ).toBeInTheDocument();
+    // The phone line says it too.
+    expect(screen.getByText("Dec 2 · Paid late Dec 6")).toBeInTheDocument();
+    expect(screen.getByText("Dec 20 · Paid Dec 10")).toBeInTheDocument();
+  });
+
   it("names each row's category for screen readers", () => {
     renderMonth();
 

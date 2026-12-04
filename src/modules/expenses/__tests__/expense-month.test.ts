@@ -3,6 +3,7 @@ import {
   defaultExpenseDate,
   filterExpenses,
   groupExpenses,
+  expenseStatus,
   isOverdue,
   isPastDue,
   parseExpenseFilter,
@@ -185,5 +186,48 @@ describe("year view routes", () => {
     [undefined, null],
   ])("reads the year %j as %j", (value, expected) => {
     expect(parseYearParam(value)).toBe(expected);
+  });
+});
+
+describe("expenseStatus", () => {
+  const today = "2026-12-04";
+
+  it("is overdue once an unpaid expense's date has passed", () => {
+    expect(
+      expenseStatus(buildExpense({ date: "2026-12-02", paidOn: null }), today),
+    ).toEqual({ kind: "overdue" });
+  });
+
+  it("counts the days left until an unpaid expense is due", () => {
+    expect(
+      expenseStatus(buildExpense({ date: "2026-12-18", paidOn: null }), today),
+    ).toEqual({ kind: "due", daysLeft: 14 });
+    expect(
+      expenseStatus(buildExpense({ date: today, paidOn: null }), today),
+    ).toEqual({ kind: "due", daysLeft: 0 });
+  });
+
+  it("names the paid date of an early payment, but not of one on the due date", () => {
+    expect(
+      expenseStatus(
+        buildExpense({ date: "2026-12-20", paidOn: "2026-12-04" }),
+        today,
+      ),
+    ).toEqual({ kind: "paid", paidOn: "2026-12-04" });
+    expect(
+      expenseStatus(
+        buildExpense({ date: "2026-12-01", paidOn: "2026-12-01" }),
+        today,
+      ),
+    ).toEqual({ kind: "paid", paidOn: null });
+  });
+
+  it("tells a late payment apart", () => {
+    expect(
+      expenseStatus(
+        buildExpense({ date: "2026-12-01", paidOn: "2026-12-04" }),
+        today,
+      ),
+    ).toEqual({ kind: "paidLate", paidOn: "2026-12-04" });
   });
 });

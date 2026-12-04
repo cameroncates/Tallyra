@@ -5,6 +5,7 @@ import {
   calendarWeeks,
   createDateFormatter,
   dayOfWeek,
+  daysBetween,
   firstDayOfWeek,
   formatOrdinalDay,
   currentCalendarDate,
@@ -59,6 +60,15 @@ describe("isCalendarDate", () => {
       expect(isCalendarDate(value)).toBe(false);
     },
   );
+});
+
+describe("daysBetween", () => {
+  it("counts whole days either way, across months and years", () => {
+    expect(daysBetween("2026-12-04", "2026-12-18")).toBe(14);
+    expect(daysBetween("2026-12-04", "2026-12-04")).toBe(0);
+    expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1);
+    expect(daysBetween("2026-12-04", "2026-12-02")).toBe(-2);
+  });
 });
 
 describe("calendar helpers", () => {

@@ -1,16 +1,21 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { markPaid } from "../application/expense-actions";
+import { markPaid, markUnpaid } from "../application/expense-actions";
 import { MarkPaidButton } from "../ui/mark-paid-button";
 
-vi.mock("../application/expense-actions", () => ({ markPaid: vi.fn() }));
+vi.mock("../application/expense-actions", () => ({
+  markPaid: vi.fn(),
+  markUnpaid: vi.fn(),
+}));
 
 const markPaidMock = vi.mocked(markPaid);
+const markUnpaidMock = vi.mocked(markUnpaid);
 
 describe("MarkPaidButton", () => {
   beforeEach(() => {
     markPaidMock.mockReset();
+    markUnpaidMock.mockReset();
   });
 
   it("names the expense it pays", () => {
@@ -54,5 +59,22 @@ describe("MarkPaidButton", () => {
     expect(
       await screen.findByRole("button", { name: "Mark Electricity paid" }),
     ).toHaveTextContent("Try again");
+  });
+
+  it("marks a paid expense unpaid again", async () => {
+    markUnpaidMock.mockResolvedValue({ ok: true });
+    render(
+      <MarkPaidButton expenseId="rent" expenseName="Rent" markAs="unpaid" />,
+    );
+
+    const button = screen.getByRole("button", { name: "Mark Rent unpaid" });
+    expect(button).toHaveTextContent("Mark unpaid");
+    await userEvent.click(button);
+
+    expect(
+      screen.getByRole("button", { name: "Rent marked unpaid" }),
+    ).toHaveTextContent("Unpaid");
+    expect(markUnpaidMock).toHaveBeenCalledWith("rent");
+    expect(markPaidMock).not.toHaveBeenCalled();
   });
 });

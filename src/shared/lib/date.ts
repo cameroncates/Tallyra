@@ -95,6 +95,15 @@ export function addDays(date: CalendarDate, days: number): CalendarDate {
   return toCalendarDate(next);
 }
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Whole days from `from` to `to`: positive when `to` is later. */
+export function daysBetween(from: CalendarDate, to: CalendarDate): number {
+  return Math.round(
+    (toUtcDate(to).getTime() - toUtcDate(from).getTime()) / MS_PER_DAY,
+  );
+}
+
 /** ISO weekday: 1 = Monday … 7 = Sunday. */
 export function dayOfWeek(date: CalendarDate): number {
   return toUtcDate(date).getUTCDay() || 7;

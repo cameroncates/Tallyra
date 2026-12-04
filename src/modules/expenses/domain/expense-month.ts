@@ -1,4 +1,4 @@
-import type { CalendarDate } from "@/shared/lib/date";
+import { daysBetween, type CalendarDate } from "@/shared/lib/date";
 import { sumMinorUnits } from "@/shared/lib/money";
 import { firstDayOfMonth, monthKeyOf, type MonthKey } from "@/shared/lib/month";
 import type { Expense } from "./expense";
@@ -88,6 +88,31 @@ export function isPastDue(expense: Expense, today: CalendarDate): boolean {
 /** An unpaid expense whose due date has passed. */
 export function isOverdue(expense: Expense, today: CalendarDate): boolean {
   return !isPaid(expense) && isPastDue(expense, today);
+}
+
+/** Where an expense stands today, as its row shows it. */
+export type ExpenseStatus =
+  | { kind: "overdue" }
+  | { kind: "due"; daysLeft: number }
+  /** On time or early; `paidOn` only when it differs from the due date (early). */
+  | { kind: "paid"; paidOn: CalendarDate | null }
+  /** Paid after its due date: settled, but worth knowing. */
+  | { kind: "paidLate"; paidOn: CalendarDate };
+
+export function expenseStatus(
+  expense: Expense,
+  today: CalendarDate,
+): ExpenseStatus {
+  const { paidOn, date } = expense;
+  if (paidOn !== null) {
+    if (paidOn > date) {
+      return { kind: "paidLate", paidOn };
+    }
+    return { kind: "paid", paidOn: paidOn === date ? null : paidOn };
+  }
+  return isPastDue(expense, today)
+    ? { kind: "overdue" }
+    : { kind: "due", daysLeft: daysBetween(today, date) };
 }
 
 /** The date a new expense starts with: today when viewing this month, else the month's first day. */

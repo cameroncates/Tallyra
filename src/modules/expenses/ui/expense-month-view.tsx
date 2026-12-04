@@ -1,12 +1,10 @@
 import { ReceiptText } from "lucide-react";
-import type { CalendarDate } from "@/shared/lib/date";
-import { createDateFormatter, type DateFormatter } from "@/shared/lib/date";
+import { createDateFormatter, type CalendarDate } from "@/shared/lib/date";
 import { createMoneyFormatter, type MoneyFormatter } from "@/shared/lib/money";
 import { formatMonthLabel, nextMonthKey } from "@/shared/lib/month";
 import { EmptyState } from "@/shared/ui/empty-state";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { MonthCompletionSummary } from "../application/get-month-completion";
-import type { Expense } from "../domain/expense";
 import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import type { ExpenseView } from "../domain/expense-view";
 import {
@@ -29,8 +27,8 @@ import { expensesHref } from "../domain/routes";
 import { AddExpenseButton, ExpenseEditorProvider } from "./expense-editor";
 import { CompactExpenseList } from "./compact-expense-list";
 import { ExpenseFilters } from "./expense-filters";
+import { ExpenseGroup } from "./expense-group";
 import { ExpenseViewToggle } from "./expense-view-toggle";
-import { ExpenseRow } from "./expense-row";
 import { ExpenseSummaryCard } from "./expense-summary-card";
 import { CompletedBadge, MonthCompletedNote } from "./month-completed-note";
 import {
@@ -47,32 +45,6 @@ const FILTERED_EMPTY_MESSAGES: Readonly<Record<ExpenseFilter, string>> = {
   unpaid: "Nothing left to pay this month.",
   recurring: "No recurring bills this month.",
 };
-
-interface ExpenseGroupProps {
-  title: string;
-  expenses: Expense[];
-  today: CalendarDate;
-  money: MoneyFormatter;
-  dates: DateFormatter;
-  locale: string;
-}
-
-function ExpenseGroup({ title, expenses, ...rowProps }: ExpenseGroupProps) {
-  if (expenses.length === 0) {
-    return null;
-  }
-
-  return (
-    <section className="flex flex-col gap-2.5">
-      <h3 className="text-muted px-1 text-[13px] font-semibold">{title}</h3>
-      <ul className="flex flex-col gap-2.5">
-        {expenses.map((expense) => (
-          <ExpenseRow key={expense.id} expense={expense} {...rowProps} />
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 interface ExpenseMonthViewProps {
   data: ExpenseMonth;
@@ -283,7 +255,7 @@ export function ExpenseMonthView({
               ) : (
                 <>
                   <ExpenseGroup
-                    title="Still due"
+                    kind="due"
                     expenses={groups.due}
                     today={today}
                     money={money}
@@ -291,7 +263,7 @@ export function ExpenseMonthView({
                     locale={locale}
                   />
                   <ExpenseGroup
-                    title="Paid"
+                    kind="paid"
                     expenses={groups.paid}
                     today={today}
                     money={money}
