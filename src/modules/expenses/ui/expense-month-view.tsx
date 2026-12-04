@@ -2,9 +2,10 @@ import { ReceiptText } from "lucide-react";
 import type { CalendarDate } from "@/shared/lib/date";
 import { createDateFormatter, type DateFormatter } from "@/shared/lib/date";
 import { createMoneyFormatter, type MoneyFormatter } from "@/shared/lib/money";
-import { formatMonthLabel, type MonthKey } from "@/shared/lib/month";
+import { formatMonthLabel, nextMonthKey } from "@/shared/lib/month";
 import { EmptyState } from "@/shared/ui/empty-state";
 import type { ExpenseMonth } from "../application/get-expense-month";
+import type { MonthCompletionSummary } from "../application/get-month-completion";
 import type { Expense } from "../domain/expense";
 import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import type { ExpenseView } from "../domain/expense-view";
@@ -16,12 +17,28 @@ import {
   summarizeExpenses,
   type ExpenseFilter,
 } from "../domain/expense-month";
+import {
+  currentWorkingMonth,
+  monthActions,
+  previewCompletion,
+  type MonthAction,
+  type MonthProgress,
+} from "../domain/month-completion";
+import { expensesHref } from "../domain/routes";
 import { AddExpenseButton, ExpenseEditorProvider } from "./expense-editor";
 import { CompactExpenseList } from "./compact-expense-list";
 import { ExpenseFilters } from "./expense-filters";
 import { ExpenseViewToggle } from "./expense-view-toggle";
 import { ExpenseRow } from "./expense-row";
 import { ExpenseSummaryCard } from "./expense-summary-card";
+import { CompletedBadge, MonthCompletedNote } from "./month-completed-note";
+import {
+  carriedSummary,
+  completeMonthDetail,
+  completeMonthLaterDetail,
+  reopenMonthDetail,
+} from "./month-completion-copy";
+import { MonthOptions, type MonthOption } from "./month-options";
 import { MonthSwitcher } from "./month-switcher";
 
 const FILTERED_EMPTY_MESSAGES: Readonly<Record<ExpenseFilter, string>> = {
@@ -36,6 +53,7 @@ interface ExpenseGroupProps {
   today: CalendarDate;
   money: MoneyFormatter;
   dates: DateFormatter;
+  locale: string;
 }
 
 function ExpenseGroup({ title, expenses, ...rowProps }: ExpenseGroupProps) {
@@ -63,8 +81,64 @@ interface ExpenseMonthViewProps {
   view: ExpenseView;
   filter: ExpenseFilter;
   today: CalendarDate;
-  currentMonth: MonthKey;
+  /** The calendar month and the last month the person completed. */
+  progress: MonthProgress;
+  /** How this month was completed, if it was. */
+  completion: MonthCompletionSummary | null;
+  /** The last completed month's completion, which "Reopen" describes. */
+  lastCompletion: MonthCompletionSummary | null;
   locale: string;
+}
+
+function monthNamesOf(month: string, locale: string) {
+  return {
+    month: formatMonthLabel(month, locale, "monthOnly"),
+    nextMonth: formatMonthLabel(nextMonthKey(month), locale, "monthOnly"),
+  };
+}
+
+/** The Month options menu's choices, each explaining exactly what it will do. */
+function monthOptionsFor(
+  actions: MonthAction[],
+  context: {
+    expenses: ExpenseMonth["expenses"];
+    lastCompletion: MonthCompletionSummary | null;
+    money: MoneyFormatter;
+    locale: string;
+  },
+): MonthOption[] {
+  return actions.map((action) => {
+    const names = monthNamesOf(action.month, context.locale);
+    if (action.kind === "reopen") {
+      return {
+        kind: "reopen",
+        month: action.month,
+        title: `Reopen ${names.month}`,
+        detail: reopenMonthDetail(
+          names,
+          context.lastCompletion?.returnableCount ?? 0,
+        ),
+        available: true,
+        names,
+      };
+    }
+    // Completing is only ever offered for the month being viewed.
+    const preview = previewCompletion(context.expenses);
+    return {
+      kind: "complete",
+      month: action.month,
+      title: `Complete ${names.month}`,
+      detail: action.available
+        ? completeMonthDetail(
+            names,
+            preview,
+            context.money.format(preview.carriedAmountMinor),
+          )
+        : completeMonthLaterDetail(names.month),
+      available: action.available,
+      names,
+    };
+  });
 }
 
 /** Pure presentation of one month. Formatters are built once here and shared by every row. */
@@ -74,9 +148,15 @@ export function ExpenseMonthView({
   view,
   filter,
   today,
-  currentMonth,
+  progress,
+  completion,
+  lastCompletion,
   locale,
 }: ExpenseMonthViewProps) {
+  const currentMonth = currentWorkingMonth(
+    progress.calendarMonth,
+    progress.lastCompletedMonth,
+  );
   const money = createMoneyFormatter(data.currency, locale);
   const dates = createDateFormatter(locale);
   const summary = summarizeExpenses(data.expenses);
@@ -84,6 +164,25 @@ export function ExpenseMonthView({
   const groups = groupExpenses(filtered);
   const isEmptyMonth = data.expenses.length === 0;
   const isFilteredEmpty = groups.due.length === 0 && groups.paid.length === 0;
+  const monthOptions = monthOptionsFor(monthActions(data.month, progress), {
+    expenses: data.expenses,
+    lastCompletion,
+    money,
+    locale,
+  });
+  const nextMonthName = monthNamesOf(data.month, locale).nextMonth;
+  const completedNote = completion ? (
+    <MonthCompletedNote
+      completedOn={dates.formatShort(completion.completedOn)}
+      carried={carriedSummary(
+        nextMonthName,
+        completion.carriedCount,
+        money.format(completion.carriedAmountMinor),
+      )}
+      nextMonthName={nextMonthName}
+      nextMonthHref={expensesHref({ month: nextMonthKey(data.month) })}
+    />
+  ) : null;
 
   return (
     <ExpenseEditorProvider
@@ -100,19 +199,31 @@ export function ExpenseMonthView({
             currentMonth={currentMonth}
             filter={filter}
             locale={locale}
+            badge={completion ? <CompletedBadge /> : null}
           />
-          <div className="hidden md:block">
-            <AddExpenseButton placement="inline" />
+          <div className="flex items-center gap-2">
+            {monthOptions.length > 0 ? (
+              <MonthOptions
+                monthLabel={formatMonthLabel(data.month, locale)}
+                options={monthOptions}
+              />
+            ) : null}
+            <div className="hidden md:block">
+              <AddExpenseButton placement="inline" />
+            </div>
           </div>
         </div>
 
         {isEmptyMonth ? (
-          <EmptyState
-            icon={ReceiptText}
-            title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
-            description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
-            action={<AddExpenseButton placement="inline" />}
-          />
+          <>
+            {completedNote}
+            <EmptyState
+              icon={ReceiptText}
+              title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
+              description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
+              action={<AddExpenseButton placement="inline" />}
+            />
+          </>
         ) : (
           <>
             <ExpenseSummaryCard
@@ -124,6 +235,8 @@ export function ExpenseMonthView({
                   : `in ${formatMonthLabel(data.month, locale)}`
               }
             />
+
+            {completedNote}
 
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between gap-3">
@@ -146,6 +259,7 @@ export function ExpenseMonthView({
                   today={today}
                   money={money}
                   dates={dates}
+                  locale={locale}
                 />
               ) : (
                 <>
@@ -155,6 +269,7 @@ export function ExpenseMonthView({
                     today={today}
                     money={money}
                     dates={dates}
+                    locale={locale}
                   />
                   <ExpenseGroup
                     title="Paid"
@@ -162,6 +277,7 @@ export function ExpenseMonthView({
                     today={today}
                     money={money}
                     dates={dates}
+                    locale={locale}
                   />
                 </>
               )}

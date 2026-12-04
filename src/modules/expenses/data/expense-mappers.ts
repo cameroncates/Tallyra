@@ -36,6 +36,9 @@ export function toExpense(row: ExpenseRow): Expense {
     paidOn: row.paidOn ? toCalendarDate(row.paidOn) : null,
     note: row.note,
     recurringExpenseId: row.recurringExpenseId,
+    carriedFrom: row.carriedFromDate
+      ? toCalendarDate(row.carriedFromDate)
+      : null,
   };
 }
 

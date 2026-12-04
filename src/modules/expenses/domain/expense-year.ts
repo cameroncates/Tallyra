@@ -87,6 +87,7 @@ export function plannedBillsForMonth(
       ...instanceForMonth(bill, month),
       id: `${PLANNED_EXPENSE_ID_PREFIX}${bill.id}:${month}`,
       recurringExpenseId: bill.id,
+      carriedFrom: null,
     }));
 }
 

@@ -9,6 +9,7 @@ import { useToast } from "@/shared/ui/toast";
 import { markPaid, markUnpaid } from "../application/expense-actions";
 import { expenseCategoryLabel } from "../domain/categories";
 import type { Expense } from "../domain/expense";
+import { CarriedTag } from "./carried-tag";
 import { EditExpenseButton } from "./expense-editor";
 import { PaidCheck } from "./paid-check";
 
@@ -20,6 +21,8 @@ export interface CompactRow {
   pastDue: boolean;
   dateLabel: string;
   amountLabel: string;
+  /** "From Dec" when completing a month carried it over. */
+  carriedFromLabel: string | null;
 }
 
 const SECTIONS = [
@@ -135,13 +138,17 @@ function ChecklistRow({
         className="hover:bg-surface-muted/60 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left transition-colors"
       >
         <span
-          className={`min-w-0 flex-1 truncate text-[15px] font-medium ${paid ? "text-ink-soft" : "text-ink"}`}
+          className={`min-w-0 truncate text-[15px] font-medium ${paid ? "text-ink-soft" : "text-ink"}`}
         >
           <span className="sr-only">
             {expenseCategoryLabel(expense.category)}:{" "}
           </span>
           {expense.name}
         </span>
+        {row.carriedFromLabel ? (
+          <CarriedTag label={row.carriedFromLabel} />
+        ) : null}
+        <span className="flex-1" />
         <span
           className={`shrink-0 text-xs ${paid ? "text-muted" : "text-attention font-medium"}`}
         >

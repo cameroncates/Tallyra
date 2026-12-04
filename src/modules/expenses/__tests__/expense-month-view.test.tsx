@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markPaid, markUnpaid } from "../application/expense-actions";
 import { chooseExpenseView } from "../application/expense-view-actions";
+import type { MonthCompletionSummary } from "../application/get-month-completion";
+import {
+  completeMonth,
+  reopenMonth,
+} from "../application/month-completion-actions";
 import type { ExpenseMonth } from "../application/get-expense-month";
 import type { ExpenseFilter } from "../domain/expense-month";
 import type { ExpenseView } from "../domain/expense-view";
@@ -20,6 +25,14 @@ vi.mock("../application/expense-actions", () => ({
 }));
 vi.mock("../application/expense-view-actions", () => ({
   chooseExpenseView: vi.fn(),
+}));
+vi.mock("../application/month-completion-actions", () => ({
+  completeMonth: vi.fn(),
+  reopenMonth: vi.fn(),
+}));
+const routerPush = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: routerPush }),
 }));
 
 /**
@@ -80,12 +93,19 @@ function renderMonth({
   filter = "all",
   today = "2026-12-13",
   currentMonth = "2026-12",
+  lastCompletedMonth = null,
+  completion = null,
+  lastCompletion = null,
   view = "comfortable",
 }: {
   data?: ExpenseMonth;
   filter?: ExpenseFilter;
   today?: string;
+  /** The calendar month. */
   currentMonth?: string;
+  lastCompletedMonth?: string | null;
+  completion?: MonthCompletionSummary | null;
+  lastCompletion?: MonthCompletionSummary | null;
   view?: ExpenseView;
 } = {}) {
   return render(
@@ -96,7 +116,9 @@ function renderMonth({
         view={view}
         filter={filter}
         today={today}
-        currentMonth={currentMonth}
+        progress={{ calendarMonth: currentMonth, lastCompletedMonth }}
+        completion={completion}
+        lastCompletion={lastCompletion}
         locale="en-US"
       />
     </ToastProvider>,
@@ -393,6 +415,171 @@ describe("ExpenseMonthView", () => {
         within(toggle).getByRole("button", { name: "Compact" }),
       ).toHaveAttribute("aria-pressed", "true");
       expect(chooseExpenseView).toHaveBeenCalledWith("compact");
+    });
+  });
+  describe("completing the month", () => {
+    beforeEach(() => {
+      vi.mocked(completeMonth).mockReset();
+      vi.mocked(reopenMonth).mockReset();
+      routerPush.mockReset();
+    });
+
+    const DECEMBER_WITH_ONE_OFFS: ExpenseMonth = {
+      ...DECEMBER,
+      expenses: [
+        ...DECEMBER.expenses,
+        buildExpense({
+          name: "Plumber",
+          category: "home",
+          amountMinor: 18000,
+          date: "2026-12-18",
+          paidOn: null,
+        }),
+      ],
+    };
+
+    const DECEMBER_COMPLETION: MonthCompletionSummary = {
+      completedOn: "2026-12-28",
+      carriedCount: 1,
+      carriedAmountMinor: 18000,
+      returnableCount: 1,
+    };
+
+    async function openMonthOptions() {
+      await userEvent.click(
+        screen.getByRole("button", { name: "Month options" }),
+      );
+      return screen.getByRole("dialog", { name: "December 2026" });
+    }
+
+    it("explains what completing the month will do", async () => {
+      renderMonth({ data: DECEMBER_WITH_ONE_OFFS });
+
+      const menu = await openMonthOptions();
+
+      expect(
+        within(menu).getByRole("button", { name: /^Complete December/ }),
+      ).toHaveTextContent(
+        "Move 1 unpaid expense ($180.00) to January. 2 unpaid bills stay in December. January becomes your current month.",
+      );
+    });
+
+    it("completes the month, opens the next one and offers Undo", async () => {
+      vi.mocked(completeMonth).mockResolvedValue({
+        ok: true,
+        carriedCount: 1,
+        nextMonth: "2027-01",
+      });
+      vi.mocked(reopenMonth).mockResolvedValue({ ok: true, returnedCount: 1 });
+      renderMonth({ data: DECEMBER_WITH_ONE_OFFS });
+
+      const menu = await openMonthOptions();
+      await userEvent.click(
+        within(menu).getByRole("button", { name: /^Complete December/ }),
+      );
+
+      expect(completeMonth).toHaveBeenCalledWith("2026-12");
+      expect(routerPush).toHaveBeenCalledWith("/expenses?month=2027-01");
+      expect(
+        await screen.findByText(
+          "December completed · 1 expense moved to January",
+        ),
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+      expect(reopenMonth).toHaveBeenCalledWith("2026-12");
+      await waitFor(() =>
+        expect(routerPush).toHaveBeenLastCalledWith("/expenses?month=2026-12"),
+      );
+      expect(
+        await screen.findByText("December reopened · 1 expense moved back"),
+      ).toBeInTheDocument();
+    });
+
+    it("explains when completing fails", async () => {
+      vi.mocked(completeMonth).mockResolvedValue({
+        ok: false,
+        formError:
+          "This month can't be completed right now. Refresh and try again.",
+      });
+      renderMonth();
+
+      const menu = await openMonthOptions();
+      await userEvent.click(
+        within(menu).getByRole("button", { name: /^Complete December/ }),
+      );
+
+      expect(await screen.findByText(/can't be completed/)).toBeInTheDocument();
+      expect(routerPush).not.toHaveBeenCalled();
+    });
+
+    it("in the next month, offers reopening and waits to complete it", async () => {
+      renderMonth({
+        data: { ...DECEMBER, month: "2027-01", expenses: [] },
+        lastCompletedMonth: "2026-12",
+        lastCompletion: DECEMBER_COMPLETION,
+      });
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Month options" }),
+      );
+      const menu = screen.getByRole("dialog", { name: "January 2027" });
+
+      expect(
+        within(menu).getByRole("button", { name: /^Reopen December/ }),
+      ).toHaveTextContent(
+        "Bring back the 1 unpaid expense moved to January. December becomes your current month again.",
+      );
+      expect(
+        within(menu).getByRole("button", { name: /^Complete January/ }),
+      ).toBeDisabled();
+      expect(within(menu).getByText("Available from January 1.")).toBeVisible();
+    });
+
+    it("marks a completed month and says what moved", () => {
+      renderMonth({
+        lastCompletedMonth: "2026-12",
+        completion: DECEMBER_COMPLETION,
+        lastCompletion: DECEMBER_COMPLETION,
+      });
+
+      expect(screen.getByText("Completed")).toBeInTheDocument();
+      expect(
+        screen.getByText("1 unpaid expense ($180.00) moved to January."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Go to January" }),
+      ).toHaveAttribute("href", "/expenses?month=2027-01");
+    });
+
+    it("offers no month options for other months", () => {
+      renderMonth({ data: { ...DECEMBER, month: "2026-10" } });
+
+      expect(
+        screen.queryByRole("button", { name: "Month options" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("tags expenses carried over from the month before", () => {
+      const carried = buildExpense({
+        name: "Plumber",
+        date: "2027-01-18",
+        paidOn: null,
+        carriedFrom: "2026-12-18",
+      });
+      const january = { ...DECEMBER, month: "2027-01", expenses: [carried] };
+
+      const { unmount } = renderMonth({ data: january });
+      expect(screen.getByText("Plumber").closest("li")).toHaveTextContent(
+        "From Dec",
+      );
+      unmount();
+
+      renderMonth({ data: january, view: "compact" });
+      expect(
+        screen.getByRole("checkbox", { name: "Plumber paid" }).closest("li"),
+      ).toHaveTextContent("From Dec");
     });
   });
 });

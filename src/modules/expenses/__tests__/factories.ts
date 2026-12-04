@@ -21,6 +21,7 @@ export function buildExpense(overrides: Partial<Expense> = {}): Expense {
   return {
     id: `expense-${expenseSequence}`,
     recurringExpenseId: null,
+    carriedFrom: null,
     ...buildNewExpense(),
     ...overrides,
   };

@@ -1,0 +1,120 @@
+import { addMonths, type CalendarDate } from "@/shared/lib/date";
+import { sumMinorUnits } from "@/shared/lib/money";
+import { nextMonthKey, type MonthKey } from "@/shared/lib/month";
+import type { Expense } from "./expense";
+
+/**
+ * The month the person is working in: the calendar month, unless they've already
+ * completed it, in which case it's the month after the last one they completed.
+ */
+export function currentWorkingMonth(
+  calendarMonth: MonthKey,
+  lastCompletedMonth: MonthKey | null,
+): MonthKey {
+  if (lastCompletedMonth === null) {
+    return calendarMonth;
+  }
+  const afterCompleted = nextMonthKey(lastCompletedMonth);
+  return afterCompleted > calendarMonth ? afterCompleted : calendarMonth;
+}
+
+export interface MonthProgress {
+  calendarMonth: MonthKey;
+  lastCompletedMonth: MonthKey | null;
+}
+
+/**
+ * Only the working month can be completed, and not before it has started, so a few
+ * clicks can never push the app months ahead.
+ */
+export function canCompleteMonth(
+  month: MonthKey,
+  progress: MonthProgress,
+): boolean {
+  const workingMonth = currentWorkingMonth(
+    progress.calendarMonth,
+    progress.lastCompletedMonth,
+  );
+  return month === workingMonth && month <= progress.calendarMonth;
+}
+
+/**
+ * Only the last completed month can be reopened, and only while it would become the
+ * working month again (the calendar hasn't moved past the month after it).
+ */
+export function canReopenMonth(
+  month: MonthKey,
+  progress: MonthProgress,
+): boolean {
+  return (
+    month === progress.lastCompletedMonth &&
+    nextMonthKey(month) >= progress.calendarMonth
+  );
+}
+
+export type MonthAction =
+  | { kind: "complete"; month: MonthKey; available: boolean }
+  | { kind: "reopen"; month: MonthKey };
+
+/**
+ * What the Month options menu offers while viewing `viewedMonth`: in the working month,
+ * reopening the month before (when allowed) and completing this one (greyed out until it
+ * starts); in the last completed month, reopening it. Other months offer nothing.
+ */
+export function monthActions(
+  viewedMonth: MonthKey,
+  progress: MonthProgress,
+): MonthAction[] {
+  const { calendarMonth, lastCompletedMonth } = progress;
+  const workingMonth = currentWorkingMonth(calendarMonth, lastCompletedMonth);
+  const reopen: MonthAction[] =
+    lastCompletedMonth !== null && canReopenMonth(lastCompletedMonth, progress)
+      ? [{ kind: "reopen", month: lastCompletedMonth }]
+      : [];
+
+  if (viewedMonth === workingMonth) {
+    return [
+      ...reopen,
+      {
+        kind: "complete",
+        month: viewedMonth,
+        available: canCompleteMonth(viewedMonth, progress),
+      },
+    ];
+  }
+  return viewedMonth === lastCompletedMonth ? reopen : [];
+}
+
+/** Unpaid one-off expenses: what completing their month carries over. */
+export function isCarriedOnCompletion(expense: Expense): boolean {
+  return expense.paidOn === null && expense.recurringExpenseId === null;
+}
+
+/** A carried expense keeps its day in the next month: Dec 18 → Jan 18, Jan 31 → Feb 28. */
+export function carriedOverDate(date: CalendarDate): CalendarDate {
+  return addMonths(date, 1);
+}
+
+export interface CompletionPreview {
+  carriedCount: number;
+  carriedAmountMinor: number;
+  /** Unpaid bills stay in their month; the next month has its own copy of each bill. */
+  unpaidBillCount: number;
+}
+
+/** What completing a month with these expenses would do. */
+export function previewCompletion(
+  expenses: readonly Expense[],
+): CompletionPreview {
+  const carried = expenses.filter(isCarriedOnCompletion);
+  return {
+    carriedCount: carried.length,
+    carriedAmountMinor: sumMinorUnits(
+      carried.map((expense) => expense.amountMinor),
+    ),
+    unpaidBillCount: expenses.filter(
+      (expense) =>
+        expense.paidOn === null && expense.recurringExpenseId !== null,
+    ).length,
+  };
+}

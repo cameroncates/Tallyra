@@ -15,7 +15,12 @@ export interface Expense {
   note: string | null;
   /** Set when this is a month's instance of a recurring bill. */
   recurringExpenseId: string | null;
+  /** Set when completing a month carried this expense over: its date before the move. */
+  carriedFrom: CalendarDate | null;
 }
 
 /** What's needed to record a one-off expense. */
-export type NewExpense = Omit<Expense, "id" | "recurringExpenseId">;
+export type NewExpense = Omit<
+  Expense,
+  "id" | "recurringExpenseId" | "carriedFrom"
+>;

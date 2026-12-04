@@ -25,6 +25,7 @@ model User {
   expenses          Expense[]
   recurringExpenses RecurringExpense[]
   expenseDeletions  ExpenseDeletion[]
+  monthCompletions  MonthCompletion[]
 
   @@map("users")
 }
@@ -130,10 +131,35 @@ model Expense {
   deletionId String?          @map("deletion_id")
   deletion   ExpenseDeletion? @relation(fields: [deletionId], references: [id], onDelete: Cascade)
 
+  /// Set when completing a month carried this unpaid expense into the next month: its
+  /// date before the move. It stays after the move is final, as a record of where it came from.
+  carriedFromDate   DateTime?        @map("carried_from_date") @db.Date
+  /// The completion that carried it, so reopening that month can move it back. Cleared
+  /// (by the database) when the completion is removed.
+  monthCompletionId String?          @map("month_completion_id")
+  monthCompletion   MonthCompletion? @relation(fields: [monthCompletionId], references: [id], onDelete: SetNull)
+
   @@unique([recurringExpenseId, recurringPeriod])
   @@index([userId, date])
   @@index([deletionId])
+  @@index([monthCompletionId])
   @@map("expenses")
+}
+
+/// A month the person marked as done. Its unpaid one-off expenses moved to the next
+/// month, and the next month became their current month.
+model MonthCompletion {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  /// First day of the completed month.
+  month       DateTime @db.Date
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([userId, month])
+  @@map("month_completions")
 }
 
 /// A monthly bill set up once; an Expense is generated from it for every month it covers.

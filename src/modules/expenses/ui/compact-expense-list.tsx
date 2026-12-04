@@ -2,6 +2,7 @@ import type { CalendarDate, DateFormatter } from "@/shared/lib/date";
 import type { MoneyFormatter } from "@/shared/lib/money";
 import type { Expense } from "../domain/expense";
 import { isPastDue } from "../domain/expense-month";
+import { carriedFromLabel } from "./carried-tag";
 import { CompactChecklist, type CompactRow } from "./compact-checklist";
 
 interface CompactExpenseListProps {
@@ -11,6 +12,7 @@ interface CompactExpenseListProps {
   today: CalendarDate;
   money: MoneyFormatter;
   dates: DateFormatter;
+  locale: string;
 }
 
 /**
@@ -23,6 +25,7 @@ export function CompactExpenseList({
   today,
   money,
   dates,
+  locale,
 }: CompactExpenseListProps) {
   const rows: CompactRow[] = expenses.map((expense) => ({
     expense,
@@ -30,6 +33,7 @@ export function CompactExpenseList({
     pastDue: isPastDue(expense, today),
     dateLabel: dates.formatShort(expense.date),
     amountLabel: money.formatShort(expense.amountMinor),
+    carriedFromLabel: carriedFromLabel(expense, locale),
   }));
 
   return <CompactChecklist rows={rows} showsPaid={showsPaid} />;

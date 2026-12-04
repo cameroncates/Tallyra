@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   formatMonthLabel,
   parseMonthKey,
@@ -18,6 +19,8 @@ interface MonthSwitcherProps {
   currentMonth: MonthKey;
   filter: ExpenseFilter;
   locale: string;
+  /** Shown next to the month, e.g. its "Completed" badge. */
+  badge?: ReactNode;
 }
 
 /**
@@ -29,44 +32,48 @@ export function MonthSwitcher({
   currentMonth,
   filter,
   locale,
+  badge,
 }: MonthSwitcherProps) {
   const previous = previousMonthKey(month);
   const next = nextMonthKey(month);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <nav aria-label="Month" className="flex items-center gap-1">
-        <Link
-          href={expensesHref({ month: previous, filter })}
-          scroll={false}
-          aria-label={`Previous month, ${formatMonthLabel(previous, locale)}`}
-          className={ARROW_CLASS_NAME}
-        >
-          <ChevronLeft className="size-5" aria-hidden="true" />
-        </Link>
-        <h2 aria-live="polite" className="min-w-44">
-          {/* The month opens the year view, at the month's year. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <nav aria-label="Month" className="flex items-center gap-1">
           <Link
-            href={expensesYearHref({
-              year: parseMonthKey(month).year,
-              from: month,
-            })}
-            className="font-display hover:bg-surface-muted flex min-h-11 items-center justify-center gap-1 rounded-xl px-2 text-[22px] font-semibold tracking-tight transition-colors"
+            href={expensesHref({ month: previous, filter })}
+            scroll={false}
+            aria-label={`Previous month, ${formatMonthLabel(previous, locale)}`}
+            className={ARROW_CLASS_NAME}
           >
-            {formatMonthLabel(month, locale)}
-            <span className="sr-only">, open the year view</span>
-            <ChevronDown className="text-muted size-4" aria-hidden="true" />
+            <ChevronLeft className="size-5" aria-hidden="true" />
           </Link>
-        </h2>
-        <Link
-          href={expensesHref({ month: next, filter })}
-          scroll={false}
-          aria-label={`Next month, ${formatMonthLabel(next, locale)}`}
-          className={ARROW_CLASS_NAME}
-        >
-          <ChevronRight className="size-5" aria-hidden="true" />
-        </Link>
-      </nav>
+          <h2 aria-live="polite" className="min-w-44">
+            {/* The month opens the year view, at the month's year. */}
+            <Link
+              href={expensesYearHref({
+                year: parseMonthKey(month).year,
+                from: month,
+              })}
+              className="font-display hover:bg-surface-muted flex min-h-11 items-center justify-center gap-1 rounded-xl px-2 text-[22px] font-semibold tracking-tight transition-colors"
+            >
+              {formatMonthLabel(month, locale)}
+              <span className="sr-only">, open the year view</span>
+              <ChevronDown className="text-muted size-4" aria-hidden="true" />
+            </Link>
+          </h2>
+          <Link
+            href={expensesHref({ month: next, filter })}
+            scroll={false}
+            aria-label={`Next month, ${formatMonthLabel(next, locale)}`}
+            className={ARROW_CLASS_NAME}
+          >
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </Link>
+        </nav>
+        {badge}
+      </div>
 
       {month !== currentMonth ? (
         <Link

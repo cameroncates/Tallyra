@@ -3,6 +3,7 @@ import type { MoneyFormatter } from "@/shared/lib/money";
 import { expenseCategoryLabel } from "../domain/categories";
 import type { Expense } from "../domain/expense";
 import { isOverdue } from "../domain/expense-month";
+import { CarriedTag, carriedFromLabel } from "./carried-tag";
 import { CategoryIcon } from "./category-icon";
 import { EditExpenseButton } from "./expense-editor";
 import { MarkPaidButton } from "./mark-paid-button";
@@ -12,13 +13,14 @@ interface ExpenseRowProps {
   today: CalendarDate;
   money: MoneyFormatter;
   dates: DateFormatter;
+  locale: string;
 }
 
 function ExpenseStatus({
   expense,
   today,
   dates,
-}: Omit<ExpenseRowProps, "money">) {
+}: Omit<ExpenseRowProps, "money" | "locale">) {
   const date = dates.formatShort(expense.date);
 
   if (expense.paidOn === null) {
@@ -40,8 +42,15 @@ function ExpenseStatus({
  * A Server Component row; only the button that opens the editor and "Mark paid" run in
  * the browser. "Mark paid" is a sibling of the row's button (buttons can't be nested).
  */
-export function ExpenseRow({ expense, today, money, dates }: ExpenseRowProps) {
+export function ExpenseRow({
+  expense,
+  today,
+  money,
+  dates,
+  locale,
+}: ExpenseRowProps) {
   const isUnpaid = expense.paidOn === null;
+  const carriedFrom = carriedFromLabel(expense, locale);
 
   return (
     <li className="relative">
@@ -51,8 +60,11 @@ export function ExpenseRow({ expense, today, money, dates }: ExpenseRowProps) {
       >
         <CategoryIcon category={expense.category} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-ink truncate text-[15px] font-semibold">
-            {expense.name}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="text-ink truncate text-[15px] font-semibold">
+              {expense.name}
+            </span>
+            {carriedFrom ? <CarriedTag label={carriedFrom} /> : null}
           </span>
           <span className="text-[13px]">
             <span className="sr-only">

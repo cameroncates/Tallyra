@@ -2,13 +2,17 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { DEFAULT_LOCALE, DEFAULT_TIME_ZONE } from "@/shared/config/locale";
 import { currentCalendarDate } from "@/shared/lib/date";
-import { isMonthKey, monthKeyOf } from "@/shared/lib/month";
+import { isMonthKey } from "@/shared/lib/month";
 import {
   firstSearchParam,
   type SearchParamValue,
 } from "@/shared/lib/search-params";
 import { getExpenseMonth } from "../application/get-expense-month";
 import { getExpenseSuggestions } from "../application/get-expense-suggestions";
+import {
+  getMonthCompletion,
+  getMonthProgress,
+} from "../application/get-month-completion";
 import { parseExpenseFilter } from "../domain/expense-month";
 import { EXPENSE_VIEW_COOKIE, parseExpenseView } from "../domain/expense-view";
 import { FILTER_PARAM, MONTH_PARAM } from "../domain/routes";
@@ -21,23 +25,32 @@ interface ExpenseMonthProps {
 /**
  * The request-time part of the Expenses page (it reads the URL, the session and today's
  * date), so it streams in behind a Suspense boundary while the page header shows at once.
- * An invalid `?month=` falls back to the current month instead of erroring.
+ * Without a valid `?month=` it opens the month the person is working in, which is past
+ * the calendar month once they've completed it.
  */
 export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
   const params = await searchParams;
   // Today's date must be read per request, never frozen into a prerendered page.
   await connection();
   const today = currentCalendarDate(new Date(), DEFAULT_TIME_ZONE);
-  const currentMonth = monthKeyOf(today);
+  const progress = await getMonthProgress(today);
   const requestedMonth = firstSearchParam(params[MONTH_PARAM]);
-  const month = isMonthKey(requestedMonth) ? requestedMonth : currentMonth;
+  const month = isMonthKey(requestedMonth)
+    ? requestedMonth
+    : progress.workingMonth;
+  const { lastCompletedMonth } = progress;
 
   // Independent reads, so they run side by side.
-  const [data, suggestions, cookieStore] = await Promise.all([
-    getExpenseMonth(month),
-    getExpenseSuggestions(),
-    cookies(),
-  ]);
+  const [data, suggestions, cookieStore, completion, lastCompletion] =
+    await Promise.all([
+      getExpenseMonth(month),
+      getExpenseSuggestions(),
+      cookies(),
+      getMonthCompletion(month),
+      lastCompletedMonth && lastCompletedMonth !== month
+        ? getMonthCompletion(lastCompletedMonth)
+        : null,
+    ]);
 
   return (
     <ExpenseMonthView
@@ -46,7 +59,11 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
       view={parseExpenseView(cookieStore.get(EXPENSE_VIEW_COOKIE)?.value)}
       filter={parseExpenseFilter(firstSearchParam(params[FILTER_PARAM]))}
       today={today}
-      currentMonth={currentMonth}
+      progress={progress}
+      completion={completion}
+      lastCompletion={
+        lastCompletedMonth === month ? completion : lastCompletion
+      }
       locale={DEFAULT_LOCALE}
     />
   );
