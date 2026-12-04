@@ -26,7 +26,6 @@ import {
   expenseFieldsOf,
   expenseFormSchema,
   fieldErrorsFrom,
-  paymentDate,
   resolvePaidOn,
   type ExpenseFormField,
   type ExpenseInput,
@@ -211,7 +210,10 @@ export async function undoRemoveExpense(
   return { ok: true };
 }
 
-/** Marks an unpaid expense as paid: on its own date, or today if that's still ahead. */
+/**
+ * Marks an unpaid expense as paid today: tapping "Mark paid" is the moment it's paid,
+ * so a late payment shows as late. The editor can still set an earlier date.
+ */
 export async function markPaid(
   expenseId: string,
 ): Promise<ExpenseActionResult> {
@@ -220,9 +222,7 @@ export async function markPaid(
   }
 
   const user = await getCurrentUser();
-  const paid = await markExpensePaid(user.id, expenseId, (date) =>
-    paymentDate(date, today()),
-  );
+  const paid = await markExpensePaid(user.id, expenseId, today);
   if (!paid) {
     return NOT_FOUND;
   }

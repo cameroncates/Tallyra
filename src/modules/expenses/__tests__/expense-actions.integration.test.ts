@@ -350,6 +350,18 @@ describe("expense actions", () => {
       expect((await findExpense(user.id, bill.id))?.paidOn).toBe("2026-12-13");
     });
 
+    it("pays an overdue bill today, not on its due date", async () => {
+      const user = await signIn();
+      const bill = await createExpense(
+        user.id,
+        buildNewExpense({ date: "2026-12-02", paidOn: null }),
+      );
+
+      await markPaid(bill.id);
+
+      expect((await findExpense(user.id, bill.id))?.paidOn).toBe("2026-12-13");
+    });
+
     it("can't pay someone else's expense", async () => {
       await signIn();
       const someoneElse = await createTestUser();
@@ -373,7 +385,7 @@ describe("expense actions", () => {
       expect(refreshMock).toHaveBeenCalledOnce();
     });
 
-    it("round-trips with markPaid", async () => {
+    it("paying again records the new payment date", async () => {
       const user = await signIn();
       const expense = await createExpense(user.id, buildNewExpense());
 
@@ -381,7 +393,7 @@ describe("expense actions", () => {
       await markPaid(expense.id);
 
       expect((await findExpense(user.id, expense.id))?.paidOn).toBe(
-        "2026-12-01",
+        "2026-12-13",
       );
     });
 
