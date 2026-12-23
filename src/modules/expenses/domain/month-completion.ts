@@ -5,6 +5,10 @@ import {
   previousMonthKey,
   type MonthKey,
 } from "@/shared/lib/month";
+import {
+  isIncomeCarriedOnCompletion,
+  type Income,
+} from "@/modules/income/domain/income";
 import type { Expense } from "./expense";
 
 /**
@@ -87,7 +91,7 @@ export type MonthAction =
     };
 
 interface MonthActionsOptions {
-  /** Whether the missed month has unpaid one-off expenses; it's only offered if so. */
+  /** Whether the missed month has anything to carry over; it's only offered if so. */
   missedMonthHasCarry?: boolean;
 }
 
@@ -158,16 +162,25 @@ export function carriedOverDate(date: CalendarDate): CalendarDate {
 export interface CompletionPreview {
   carriedCount: number;
   carriedAmountMinor: number;
+  /** One-off income still expected, which moves along with the unpaid expenses. */
+  carriedIncomeCount: number;
   /** Unpaid bills stay in their month; the next month has its own copy of each bill. */
   unpaidBillCount: number;
 }
 
-/** What completing a month with these expenses would do. */
+/** Whether completing the month would move anything at all. */
+export function hasCarry(preview: CompletionPreview): boolean {
+  return preview.carriedCount > 0 || preview.carriedIncomeCount > 0;
+}
+
+/** What completing a month with these expenses and this income would do. */
 export function previewCompletion(
   expenses: readonly Expense[],
+  incomes: readonly Income[] = [],
 ): CompletionPreview {
   const carried = expenses.filter(isCarriedOnCompletion);
   return {
+    carriedIncomeCount: incomes.filter(isIncomeCarriedOnCompletion).length,
     carriedCount: carried.length,
     carriedAmountMinor: sumMinorUnits(
       carried.map((expense) => expense.amountMinor),

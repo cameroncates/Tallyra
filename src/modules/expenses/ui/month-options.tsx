@@ -92,7 +92,10 @@ export function MonthOptions({ monthLabel, options }: MonthOptionsProps) {
       }
       router.push(expensesHref({ month }));
       showToast({
-        message: monthReopenedMessage(names.month, result.returnedCount),
+        message: monthReopenedMessage(names.month, {
+          expenseCount: result.returnedCount,
+          incomeCount: result.returnedIncomeCount,
+        }),
       });
     });
   }
@@ -106,7 +109,10 @@ export function MonthOptions({ monthLabel, options }: MonthOptionsProps) {
       }
       router.push(expensesHref({ month: result.nextMonth }));
       showToast({
-        message: monthCompletedMessage(option.names, result.carriedCount),
+        message: monthCompletedMessage(option.names, {
+          expenseCount: result.carriedCount,
+          incomeCount: result.carriedIncomeCount,
+        }),
         action: { label: "Undo", onAction: () => reopen(option) },
       });
     });

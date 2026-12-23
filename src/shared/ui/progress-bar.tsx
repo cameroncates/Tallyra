@@ -3,13 +3,14 @@ interface ProgressBarProps {
   percent: number;
   label: string;
   size?: "small" | "medium";
-  /** "inverse" is for use on an accent-colored surface. */
-  tone?: "default" | "inverse";
+  /** "inverse" is for use on an accent-colored surface; "income" fills green. */
+  tone?: "default" | "inverse" | "income";
 }
 
 const TONE_CLASS_NAMES = {
   default: { track: "bg-surface-muted", fill: "bg-accent" },
   inverse: { track: "bg-on-accent/25", fill: "bg-on-accent" },
+  income: { track: "bg-surface-muted", fill: "bg-tone-green" },
 } as const;
 
 export function ProgressBar({

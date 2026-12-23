@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/modules/auth/application/current-user";
 import { DEFAULT_TIME_ZONE } from "@/shared/config/locale";
 import { currentCalendarDate, type CalendarDate } from "@/shared/lib/date";
 import { monthKeyOf, type MonthKey } from "@/shared/lib/month";
+import { listIncomesForMonth } from "@/modules/income/data/income-repository";
 import { listExpensesForMonth } from "../data/expense-repository";
 import {
   findLastCompletedMonth,
@@ -41,6 +42,9 @@ export interface MonthCompletionSummary {
   carriedAmountMinor: number;
   /** Carried expenses still unpaid: what reopening would move back. */
   returnableCount: number;
+  carriedIncomeCount: number;
+  /** Carried income still not received: what reopening would move back. */
+  returnableIncomeCount: number;
 }
 
 /** How one of the signed-in person's months was completed, or null if it wasn't. */
@@ -58,6 +62,8 @@ export async function getMonthCompletion(
     carriedCount: record.carriedCount,
     carriedAmountMinor: record.carriedAmountMinor,
     returnableCount: record.returnableCount,
+    carriedIncomeCount: record.carriedIncomeCount,
+    returnableIncomeCount: record.returnableIncomeCount,
   };
 }
 
@@ -69,5 +75,9 @@ export async function getCompletionPreview(
   month: MonthKey,
 ): Promise<CompletionPreview> {
   const user = await getCurrentUser();
-  return previewCompletion(await listExpensesForMonth(user.id, month));
+  const [expenses, incomes] = await Promise.all([
+    listExpensesForMonth(user.id, month),
+    listIncomesForMonth(user.id, month),
+  ]);
+  return previewCompletion(expenses, incomes);
 }

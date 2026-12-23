@@ -46,7 +46,13 @@ const LOANS = [
 function renderCard(month = "2026-12") {
   return render(
     <ToastProvider>
-      <LoanEditorProvider currency="PKR" locale="en-US" today={TODAY}>
+      <LoanEditorProvider
+        currency="PKR"
+        locale="en-US"
+        defaultDate={TODAY}
+        today={TODAY}
+        people={[]}
+      >
         <LentCard
           lending={lendingMonth(LOANS, month, TODAY)}
           money={createMoneyFormatter("PKR", "en-US")}

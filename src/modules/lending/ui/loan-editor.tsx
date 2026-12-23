@@ -16,6 +16,7 @@ import { LoanForm } from "./loan-form";
 import { RepaymentForm } from "./repayment-form";
 
 interface LoanEditorActions {
+  openNew: () => void;
   openEdit: (loan: Loan) => void;
   openRepayment: (loan: Loan) => void;
 }
@@ -26,7 +27,7 @@ interface LoanEditorActions {
  */
 const LoanEditorContext = createContext<LoanEditorActions | null>(null);
 
-function useLoanEditor(): LoanEditorActions {
+export function useLoanEditor(): LoanEditorActions {
   const actions = use(LoanEditorContext);
   if (!actions) {
     throw new Error("useLoanEditor must be used inside LoanEditorProvider");
@@ -35,6 +36,7 @@ function useLoanEditor(): LoanEditorActions {
 }
 
 interface EditorSession {
+  /** Null while recording a new loan. */
   loan: Loan | null;
   mode: "edit" | "repay";
   /** New on every open, so the form always starts fresh. */
@@ -44,14 +46,20 @@ interface EditorSession {
 interface LoanEditorProviderProps {
   currency: string;
   locale: string;
+  /** The day a new loan starts on. */
+  defaultDate: CalendarDate;
   today: CalendarDate;
+  /** People lent to before, offered as one-tap names on a new loan. */
+  people: readonly string[];
   children: ReactNode;
 }
 
 export function LoanEditorProvider({
   currency,
   locale,
+  defaultDate,
   today,
+  people,
   children,
 }: LoanEditorProviderProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -63,11 +71,12 @@ export function LoanEditorProvider({
   });
 
   const actions = useMemo<LoanEditorActions>(() => {
-    const open = (loan: Loan, mode: EditorSession["mode"]) => {
+    const open = (loan: Loan | null, mode: EditorSession["mode"]) => {
       setSession((previous) => ({ loan, mode, key: previous.key + 1 }));
       setIsOpen(true);
     };
     return {
+      openNew: () => open(null, "edit"),
       openEdit: (loan) => open(loan, "edit"),
       openRepayment: (loan) => open(loan, "repay"),
     };
@@ -82,9 +91,11 @@ export function LoanEditorProvider({
         open={isOpen}
         onClose={close}
         title={
-          loan && mode === "repay"
-            ? `Repayment from ${loan.person}`
-            : "Edit loan"
+          !loan
+            ? "New loan"
+            : mode === "repay"
+              ? `Repayment from ${loan.person}`
+              : "Edit loan"
         }
       >
         {loan && mode === "repay" ? (
@@ -96,18 +107,25 @@ export function LoanEditorProvider({
             today={today}
             onDone={close}
           />
-        ) : loan ? (
-          <LoanForm
-            key={key}
-            loan={loan}
-            currency={currency}
-            locale={locale}
-            defaultDate={loan.lentOn}
-            today={today}
-            people={[]}
-            onDone={close}
-          />
-        ) : null}
+        ) : (
+          <>
+            {loan ? null : (
+              <p className="text-muted -mt-2 text-[13px]">
+                Money you&apos;ll get back. It isn&apos;t counted as spent.
+              </p>
+            )}
+            <LoanForm
+              key={key}
+              loan={loan}
+              currency={currency}
+              locale={locale}
+              defaultDate={loan?.lentOn ?? defaultDate}
+              today={today}
+              people={loan ? [] : people}
+              onDone={close}
+            />
+          </>
+        )}
       </Sheet>
     </LoanEditorContext>
   );

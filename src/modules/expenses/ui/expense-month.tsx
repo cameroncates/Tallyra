@@ -4,6 +4,10 @@ import {
   getLoanPeople,
 } from "@/modules/lending/application/get-lending-month";
 import { connection } from "next/server";
+import {
+  getIncomeMonth,
+  getIncomeSuggestions,
+} from "@/modules/income/application/get-income-month";
 import { DEFAULT_LOCALE, DEFAULT_TIME_ZONE } from "@/shared/config/locale";
 import { currentCalendarDate } from "@/shared/lib/date";
 import { isMonthKey } from "@/shared/lib/month";
@@ -57,6 +61,8 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
     missedMonthPreview,
     lending,
     loanPeople,
+    income,
+    incomeSuggestions,
   ] = await Promise.all([
     getExpenseMonth(month),
     getExpenseSuggestions(),
@@ -68,6 +74,8 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
     missed ? getCompletionPreview(missed) : null,
     getLendingMonth(month, today),
     getLoanPeople(),
+    getIncomeMonth(month),
+    getIncomeSuggestions(),
   ]);
 
   return (
@@ -85,6 +93,8 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
       missedMonthPreview={missedMonthPreview}
       lending={lending}
       loanPeople={loanPeople}
+      income={income}
+      incomeSuggestions={incomeSuggestions}
       locale={DEFAULT_LOCALE}
     />
   );

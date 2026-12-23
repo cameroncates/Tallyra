@@ -18,6 +18,11 @@ import type { ExpenseFilter } from "../domain/expense-month";
 import type { ExpenseView } from "../domain/expense-view";
 import { ExpenseMonthView } from "../ui/expense-month-view";
 import { ToastProvider } from "@/shared/ui/toast";
+import { buildIncome } from "@/modules/income/__tests__/factories";
+import {
+  incomeMonth,
+  type IncomeMonth,
+} from "@/modules/income/domain/income-month";
 import {
   buildLoan,
   buildRepayment,
@@ -41,6 +46,14 @@ vi.mock("@/modules/lending/application/loan-actions", () => ({
   undoRepayment: vi.fn(),
   writeOff: vi.fn(),
   undoWriteOffLoan: vi.fn(),
+}));
+vi.mock("@/modules/income/application/income-actions", () => ({
+  addIncome: vi.fn(),
+  editIncome: vi.fn(),
+  removeIncome: vi.fn(),
+  undoRemoveIncome: vi.fn(),
+  markReceived: vi.fn(),
+  markNotReceived: vi.fn(),
 }));
 vi.mock("../application/expense-view-actions", () => ({
   chooseExpenseView: vi.fn(),
@@ -117,6 +130,7 @@ function renderMonth({
   lastCompletion = null,
   missedMonthPreview = null,
   lending = lendingMonth([], "2026-12", "2026-12-13"),
+  income = incomeMonth([]),
   view = "comfortable",
 }: {
   data?: ExpenseMonth;
@@ -129,6 +143,7 @@ function renderMonth({
   lastCompletion?: MonthCompletionSummary | null;
   missedMonthPreview?: CompletionPreview | null;
   lending?: LendingMonth;
+  income?: IncomeMonth;
   view?: ExpenseView;
 } = {}) {
   return render(
@@ -145,6 +160,8 @@ function renderMonth({
         missedMonthPreview={missedMonthPreview}
         lending={lending}
         loanPeople={[]}
+        income={income}
+        incomeSuggestions={[]}
         locale="en-US"
       />
     </ToastProvider>,
@@ -163,18 +180,40 @@ function groupNames(title: string): string[] {
 }
 
 describe("ExpenseMonthView", () => {
-  it("shows the month's total, what's still due and recurring progress", () => {
+  it("leads with what's been paid, out of the month's bills", () => {
     renderMonth();
 
-    const summary = screen.getByRole("region", { name: "Month summary" });
-    expect(summary).toHaveTextContent("Spent this month$2,143.75");
-    expect(summary).toHaveTextContent("Still due$481.40");
-    expect(summary).toHaveTextContent("Recurring bills paid1 of 3");
+    const spending = screen.getByRole("region", { name: "Spending" });
+    expect(spending).toHaveTextContent(
+      "Paid this month$1,662.35of $2,143.75 this month",
+    );
+    expect(spending).toHaveTextContent("$481.40 still due");
+    expect(spending).toHaveTextContent("Recurring bills 1 of 3");
     expect(
-      within(summary).getByRole("progressbar", {
-        name: "Recurring bills paid",
+      within(spending).getByRole("progressbar", {
+        name: "Paid of the month's bills",
       }),
-    ).toHaveAttribute("aria-valuenow", "33");
+    ).toHaveAttribute("aria-valuenow", "78");
+    // Without income there's nothing to weigh the bills against.
+    expect(
+      screen.queryByRole("region", { name: "This month's balance" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says when everything's paid", () => {
+    renderMonth({
+      data: {
+        ...DECEMBER,
+        expenses: DECEMBER.expenses.map((expense) => ({
+          ...expense,
+          paidOn: expense.paidOn ?? expense.date,
+        })),
+      },
+    });
+
+    expect(screen.getByRole("region", { name: "Spending" })).toHaveTextContent(
+      "Everything's paid",
+    );
   });
 
   it("lists unpaid bills soonest first, then paid expenses", () => {
@@ -297,7 +336,7 @@ describe("ExpenseMonthView", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Month summary" }),
-    ).toHaveTextContent("$2,143.75");
+    ).toHaveTextContent("of $2,143.75 this month");
   });
 
   it("explains an empty filter result", () => {
@@ -327,15 +366,15 @@ describe("ExpenseMonthView", () => {
       "2026-12-13",
     );
 
-    it("adds what was lent to the summary without counting it as spent", () => {
+    it("leaves loans to the Lent card, never counting them as spending", () => {
       renderMonth({ lending: LENDING });
 
       const summary = screen.getByRole("region", { name: "Month summary" });
-      expect(summary).toHaveTextContent("Spent this month$2,143.75");
-      expect(summary).toHaveTextContent(
-        "Lent $13,000.00 · not counted as spent",
+      expect(summary).toHaveTextContent("of $2,143.75 this month");
+      expect(summary).not.toHaveTextContent("Lent");
+      expect(screen.getByRole("region", { name: "Lent" })).toHaveTextContent(
+        "$8,000.00 owed to you",
       );
-      expect(summary).toHaveTextContent("$8,000.00 still owed to you");
     });
 
     it("shows the Lent card after the expenses, with its own filter", () => {
@@ -555,7 +594,7 @@ describe("ExpenseMonthView", () => {
 
     expect(
       screen.getByRole("region", { name: "Month summary" }),
-    ).toHaveTextContent("Spent in December 2026");
+    ).toHaveTextContent("Paid in December 2026");
   });
 
   it("formats amounts in the person's currency", () => {
@@ -750,6 +789,8 @@ describe("ExpenseMonthView", () => {
       carriedCount: 1,
       carriedAmountMinor: 18000,
       returnableCount: 1,
+      carriedIncomeCount: 0,
+      returnableIncomeCount: 0,
     };
 
     async function openMonthOptions() {
@@ -775,9 +816,14 @@ describe("ExpenseMonthView", () => {
       vi.mocked(completeMonth).mockResolvedValue({
         ok: true,
         carriedCount: 1,
+        carriedIncomeCount: 0,
         nextMonth: "2027-01",
       });
-      vi.mocked(reopenMonth).mockResolvedValue({ ok: true, returnedCount: 1 });
+      vi.mocked(reopenMonth).mockResolvedValue({
+        ok: true,
+        returnedCount: 1,
+        returnedIncomeCount: 0,
+      });
       renderMonth({ data: DECEMBER_WITH_ONE_OFFS });
 
       const menu = await openMonthOptions();
@@ -802,6 +848,98 @@ describe("ExpenseMonthView", () => {
       expect(
         await screen.findByText("December reopened · 1 expense moved back"),
       ).toBeInTheDocument();
+    });
+
+    describe("with income still expected", () => {
+      const BONUS = buildIncome({
+        id: "bonus",
+        name: "Bonus",
+        amountMinor: 50000,
+        date: "2026-12-30",
+        receivedOn: null,
+      });
+      // A recurring income's missed month stays put, like a bill's.
+      const SALARY = buildIncome({
+        id: "salary",
+        name: "Salary",
+        date: "2026-12-01",
+        receivedOn: null,
+        recurringIncomeId: "salary-source",
+      });
+
+      it("counts one-off income among what completing moves", async () => {
+        renderMonth({
+          data: DECEMBER_WITH_ONE_OFFS,
+          income: incomeMonth([BONUS, SALARY]),
+        });
+
+        const menu = await openMonthOptions();
+
+        expect(
+          within(menu).getByRole("button", { name: /^Complete December/ }),
+        ).toHaveTextContent(
+          "Move 1 unpaid expense ($180.00) and 1 expected income to January.",
+        );
+      });
+
+      it("says what moved once it's done", async () => {
+        vi.mocked(completeMonth).mockResolvedValue({
+          ok: true,
+          carriedCount: 1,
+          carriedIncomeCount: 1,
+          nextMonth: "2027-01",
+        });
+        renderMonth({
+          data: DECEMBER_WITH_ONE_OFFS,
+          income: incomeMonth([BONUS]),
+        });
+
+        const menu = await openMonthOptions();
+        await userEvent.click(
+          within(menu).getByRole("button", { name: /^Complete December/ }),
+        );
+
+        expect(
+          await screen.findByText(
+            "December completed · 1 expense and 1 income moved to January",
+          ),
+        ).toBeInTheDocument();
+      });
+
+      it("offers a missed month that only has income to move", async () => {
+        renderMonth({
+          data: { ...DECEMBER, month: "2027-01", expenses: [] },
+          currentMonth: "2027-01",
+          missedMonthPreview: {
+            carriedCount: 0,
+            carriedAmountMinor: 0,
+            unpaidBillCount: 0,
+            carriedIncomeCount: 1,
+          },
+        });
+
+        await userEvent.click(
+          screen.getByRole("button", { name: "Month options" }),
+        );
+
+        expect(
+          within(
+            screen.getByRole("dialog", { name: "January 2027" }),
+          ).getByRole("button", { name: /^Complete December/ }),
+        ).toHaveTextContent("Move 1 expected income to January.");
+      });
+
+      it("tags income carried over from the month before", () => {
+        renderMonth({
+          income: incomeMonth([
+            { ...BONUS, date: "2027-01-30", carriedFrom: "2026-12-30" },
+          ]),
+        });
+
+        expect(
+          screen.getByRole("region", { name: "Income" }),
+        ).toHaveTextContent("BonusFrom Dec");
+      });
     });
 
     it("explains when completing fails", async () => {
@@ -848,6 +986,7 @@ describe("ExpenseMonthView", () => {
       vi.mocked(completeMonth).mockResolvedValue({
         ok: true,
         carriedCount: 2,
+        carriedIncomeCount: 0,
         nextMonth: "2027-01",
       });
       renderMonth({
@@ -858,6 +997,7 @@ describe("ExpenseMonthView", () => {
           carriedCount: 2,
           carriedAmountMinor: 33710,
           unpaidBillCount: 1,
+          carriedIncomeCount: 0,
         },
       });
 
@@ -896,6 +1036,7 @@ describe("ExpenseMonthView", () => {
           carriedCount: 0,
           carriedAmountMinor: 0,
           unpaidBillCount: 2,
+          carriedIncomeCount: 0,
         },
       });
 
@@ -953,5 +1094,161 @@ describe("ExpenseMonthView", () => {
         screen.getByRole("checkbox", { name: "Plumber paid" }).closest("li"),
       ).toHaveTextContent("From Dec");
     });
+  });
+});
+
+describe("income and the Add menu", () => {
+  const SALARY = buildIncome({
+    id: "salary",
+    name: "Salary",
+    amountMinor: 300000,
+    date: "2026-12-01",
+    receivedOn: "2026-12-01",
+    recurringIncomeId: "salary-source",
+  });
+  const FREELANCE = buildIncome({
+    id: "freelance",
+    name: "Freelance project",
+    amountMinor: 50000,
+    date: "2026-12-20",
+    receivedOn: null,
+  });
+  const INCOME = incomeMonth([FREELANCE, SALARY]);
+
+  /** The inline "Add"; the floating one for phones has the same name. */
+  function addButton() {
+    const [inline] = screen.getAllByRole("button", { name: "Add" });
+    if (!inline) {
+      throw new Error("No Add button");
+    }
+    return inline;
+  }
+
+  it("asks what's being added, each choice saying what it's for", async () => {
+    renderMonth();
+
+    await userEvent.click(addButton());
+    const menu = screen.getByRole("dialog", { name: "Add to December" });
+
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((choice) => choice.textContent),
+    ).toEqual([
+      "ExpenseMoney you spent, or a bill to pay.",
+      "Money lentMoney you'll get back. Not counted as spent.",
+      "IncomeSalary or other money coming in.",
+    ]);
+    expect(
+      within(menu).getByRole("button", { name: /^Expense/ }),
+    ).toHaveFocus();
+  });
+
+  it.each([
+    ["Expense", "New expense"],
+    ["Money lent", "New loan"],
+    ["Income", "New income"],
+  ])("opens the %s choice in its own sheet", async (choice, sheet) => {
+    renderMonth();
+
+    await userEvent.click(addButton());
+    await userEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${choice}`) }),
+    );
+
+    expect(screen.getByRole("dialog", { name: sheet })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Add to December" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives income and the month's balance cards of their own", () => {
+    renderMonth({ income: INCOME });
+
+    const income = screen.getByRole("region", { name: "Income so far" });
+    expect(income).toHaveTextContent("$3,000.00received of $3,500.00");
+    expect(income).toHaveTextContent("$500.00 still to come");
+    expect(
+      within(income).getByRole("progressbar", { name: "Income received" }),
+    ).toHaveAttribute("aria-valuenow", "86");
+
+    // All the month's income, expected too, against all its bills.
+    const balance = screen.getByRole("region", {
+      name: "This month's balance",
+    });
+    expect(balance).toHaveTextContent("This month$1,356.25to spare");
+    expect(balance).toHaveTextContent("Income$3,500.00");
+    expect(balance).toHaveTextContent("Bills−$2,143.75");
+  });
+
+  it("says how short the month is when its bills come to more", () => {
+    renderMonth({
+      income: incomeMonth([FREELANCE, { ...SALARY, amountMinor: 100000 }]),
+    });
+
+    expect(
+      screen.getByRole("region", { name: "This month's balance" }),
+    ).toHaveTextContent("$643.75short");
+  });
+
+  it("titles a past month's balance with its name", () => {
+    renderMonth({ income: INCOME, currentMonth: "2027-01" });
+
+    expect(
+      screen.getByRole("region", { name: "December 2026's balance" }),
+    ).toHaveTextContent("December 2026$1,356.25to spare");
+  });
+
+  it("lists the month's income with what came in so far", () => {
+    renderMonth({ income: INCOME });
+
+    const card = screen.getByRole("region", { name: "Income" });
+    expect(card).toHaveTextContent("2 entries");
+    expect(card).toHaveTextContent("$3,000.00 of $3,500.00 received");
+    const [salary, freelance] = within(card).getAllByRole("listitem");
+    expect(salary).toHaveTextContent("Salary");
+    expect(salary).toHaveTextContent("Received");
+    expect(
+      within(salary!).getByRole("button", { name: "Mark Salary not received" }),
+    ).toBeInTheDocument();
+    expect(freelance).toHaveTextContent("Expected in 7 days");
+    expect(
+      within(freelance!).getByRole("button", {
+        name: "Mark Freelance project received",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps income out of filtered lists, since it isn't an expense", () => {
+    renderMonth({ income: INCOME, filter: "unpaid" });
+
+    expect(
+      screen.queryByRole("region", { name: "Income" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("isn't an empty month when it only has income", () => {
+    renderMonth({
+      data: { ...DECEMBER, expenses: [] },
+      income: INCOME,
+    });
+
+    expect(screen.getByRole("region", { name: "Income" })).toBeInTheDocument();
+    expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
+  });
+
+  it("puts expected income under Still due and received income under Paid in compact view", () => {
+    renderMonth({ income: INCOME, view: "compact" });
+
+    expect(
+      within(screen.getByRole("list", { name: "Income, expected" })).getByText(
+        "Freelance project",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "Income, received" })).getByText(
+        "Salary",
+      ),
+    ).toBeInTheDocument();
   });
 });

@@ -12,6 +12,8 @@ interface FloatingPanelOptions {
   panelRef: RefObject<HTMLElement | null>;
   /** Where focus goes when the panel opens. */
   initialFocus: (panel: HTMLElement) => HTMLElement | null;
+  /** "end" lines the panel up with the trigger's right edge, for a trigger at the right. */
+  align?: "start" | "end";
 }
 
 /**
@@ -26,6 +28,7 @@ export function useFloatingPanel({
   triggerRef,
   panelRef,
   initialFocus,
+  align = "start",
 }: FloatingPanelOptions): void {
   const isShown = useRef(false);
   // The latest callbacks, without re-running the effect when they change identity.
@@ -57,6 +60,7 @@ export function useFloatingPanel({
         anchor: trigger.getBoundingClientRect(),
         panel: { width: panel.offsetWidth, height: panel.offsetHeight },
         viewport: { width: window.innerWidth, height: window.innerHeight },
+        align,
       });
       panel.style.top = `${top}px`;
       panel.style.left = `${left}px`;
@@ -93,7 +97,7 @@ export function useFloatingPanel({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [isOpen, panelRef, triggerRef]);
+  }, [isOpen, panelRef, triggerRef, align]);
 }
 
 /**

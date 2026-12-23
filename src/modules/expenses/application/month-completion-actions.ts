@@ -23,11 +23,17 @@ import {
 } from "../domain/month-completion";
 
 export type CompleteMonthResult =
-  | { ok: true; carriedCount: number; nextMonth: MonthKey }
+  | {
+      ok: true;
+      carriedCount: number;
+      carriedIncomeCount: number;
+      nextMonth: MonthKey;
+    }
   | { ok: false; formError: string };
 
 export type ReopenMonthResult =
-  { ok: true; returnedCount: number } | { ok: false; formError: string };
+  | { ok: true; returnedCount: number; returnedIncomeCount: number }
+  | { ok: false; formError: string };
 
 const monthSchema = z.string().refine(isMonthKey);
 
@@ -50,7 +56,10 @@ async function progressOf(userId: string): Promise<MonthProgress> {
   };
 }
 
-/** Completes the working month, carrying its unpaid one-off expenses into the next. */
+/**
+ * Completes the working month, carrying its unpaid one-off expenses and its one-off
+ * income still expected into the next.
+ */
 export async function completeMonth(
   month: unknown,
 ): Promise<CompleteMonthResult> {
@@ -72,11 +81,12 @@ export async function completeMonth(
   return {
     ok: true,
     carriedCount: completed.carriedCount,
+    carriedIncomeCount: completed.carriedIncomeCount,
     nextMonth: nextMonthKey(parsed.data),
   };
 }
 
-/** Reopens the last completed month, moving its carried, still-unpaid expenses back. */
+/** Reopens the last completed month, moving what it carried, and is still open, back. */
 export async function reopenMonth(month: unknown): Promise<ReopenMonthResult> {
   const parsed = monthSchema.safeParse(month);
   if (!parsed.success) {
@@ -93,5 +103,9 @@ export async function reopenMonth(month: unknown): Promise<ReopenMonthResult> {
   }
 
   refresh();
-  return { ok: true, returnedCount: reopened.returnedCount };
+  return {
+    ok: true,
+    returnedCount: reopened.returnedCount,
+    returnedIncomeCount: reopened.returnedIncomeCount,
+  };
 }

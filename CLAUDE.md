@@ -11,6 +11,7 @@
 Tallyra is a personal finance web app that helps people see where their money goes and plan for what they want to buy.
 
 - **Expenses**: log monthly expenses (rent, utilities, loans, internet, home and more). Recurring expenses are set up once and appear automatically every month. Spending can be analyzed over any date range, which also helps with tax filing.
+- **Income**: log money coming in, such as a salary set up once as recurring, or one-off payments. Each entry is expected until it's marked received, and each month shows whether its income covers its bills. Income is never counted as spending.
 - **Goals**: set a savings goal with a target date (e.g. "New car by Dec 2027"), log contributions, and see progress, how much to save each month, and a countdown to the target date.
 
 ### Product principles

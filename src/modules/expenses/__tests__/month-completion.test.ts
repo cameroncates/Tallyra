@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildIncome } from "@/modules/income/__tests__/factories";
 import {
   canCompleteMonth,
   canReopenMonth,
@@ -7,6 +8,7 @@ import {
   isCarriedOnCompletion,
   missedMonth,
   monthActions,
+  hasCarry,
   previewCompletion,
 } from "../domain/month-completion";
 import { buildExpense } from "./factories";
@@ -231,7 +233,23 @@ describe("carrying expenses over", () => {
       carriedCount: 2,
       carriedAmountMinor: 33710,
       unpaidBillCount: 1,
+      carriedIncomeCount: 0,
     });
+  });
+
+  it("moves one-off income still expected, never a recurring income's month", () => {
+    const preview = previewCompletion(
+      [],
+      [
+        buildIncome({ receivedOn: null }),
+        buildIncome({ receivedOn: "2026-12-01" }),
+        buildIncome({ receivedOn: null, recurringIncomeId: "salary" }),
+      ],
+    );
+
+    expect(preview.carriedIncomeCount).toBe(1);
+    expect(hasCarry(preview)).toBe(true);
+    expect(hasCarry(previewCompletion([electricity]))).toBe(false);
   });
 
   it.each([

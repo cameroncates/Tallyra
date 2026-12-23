@@ -44,7 +44,13 @@ const LOANS = [
 function renderList(part: CompactLentPart = "all") {
   return render(
     <ToastProvider>
-      <LoanEditorProvider currency="PKR" locale="en-US" today={TODAY}>
+      <LoanEditorProvider
+        currency="PKR"
+        locale="en-US"
+        defaultDate={TODAY}
+        today={TODAY}
+        people={[]}
+      >
         <CompactLentList
           lending={lendingMonth(LOANS, "2026-12", TODAY)}
           money={createMoneyFormatter("PKR", "en-US")}

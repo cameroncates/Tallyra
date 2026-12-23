@@ -1,5 +1,17 @@
 import { ReceiptText } from "lucide-react";
 import {
+  hasIncome,
+  monthBalanceMinor,
+  type IncomeMonth,
+} from "@/modules/income/domain/income-month";
+import type { IncomeSuggestion } from "@/modules/income/domain/income-suggestions";
+import {
+  CompactIncomeList,
+  type CompactIncomePart,
+} from "@/modules/income/ui/compact-income-list";
+import { IncomeCard } from "@/modules/income/ui/income-card";
+import { IncomeEditorProvider } from "@/modules/income/ui/income-editor";
+import {
   hasLending,
   loanCount,
   type LendingMonth,
@@ -29,13 +41,15 @@ import {
 import {
   currentWorkingMonth,
   monthActions,
+  hasCarry,
   previewCompletion,
   type CompletionPreview,
   type MonthAction,
   type MonthProgress,
 } from "../domain/month-completion";
 import { expensesHref } from "../domain/routes";
-import { AddExpenseButton, ExpenseEditorProvider } from "./expense-editor";
+import { AddMenu } from "./add-menu";
+import { ExpenseEditorProvider } from "./expense-editor";
 import { CompactExpenseList } from "./compact-expense-list";
 import { ExpenseFilters } from "./expense-filters";
 import { ExpenseGroup } from "./expense-group";
@@ -78,6 +92,10 @@ interface ExpenseMonthViewProps {
   lending: LendingMonth;
   /** People lent to before, offered when adding a loan. */
   loanPeople: string[];
+  /** Money that came in or is expected; never mixed into what was spent. */
+  income: IncomeMonth;
+  /** Sources of income used before, offered when adding income. */
+  incomeSuggestions: IncomeSuggestion[];
   locale: string;
 }
 
@@ -94,6 +112,7 @@ function monthOptionsFor(
   context: {
     viewedMonth: ExpenseMonth["month"];
     expenses: ExpenseMonth["expenses"];
+    incomes: IncomeMonth["incomes"];
     lastCompletion: MonthCompletionSummary | null;
     missedMonthPreview: CompletionPreview | null;
     money: MoneyFormatter;
@@ -109,7 +128,10 @@ function monthOptionsFor(
         title: `Reopen ${names.month}`,
         detail: reopenMonthDetail(
           names,
-          context.lastCompletion?.returnableCount ?? 0,
+          {
+            expenseCount: context.lastCompletion?.returnableCount ?? 0,
+            incomeCount: context.lastCompletion?.returnableIncomeCount ?? 0,
+          },
           action.changesCurrentMonth,
         ),
         available: true,
@@ -119,7 +141,7 @@ function monthOptionsFor(
     // Besides the month on screen, only the missed month can be completed.
     const preview =
       action.month === context.viewedMonth
-        ? previewCompletion(context.expenses)
+        ? previewCompletion(context.expenses, context.incomes)
         : context.missedMonthPreview;
     return {
       kind: "complete",
@@ -153,6 +175,8 @@ export function ExpenseMonthView({
   missedMonthPreview,
   lending,
   loanPeople,
+  income,
+  incomeSuggestions,
   locale,
 }: ExpenseMonthViewProps) {
   const currentMonth = currentWorkingMonth(
@@ -165,13 +189,19 @@ export function ExpenseMonthView({
   const filtered = filterExpenses(data.expenses, filter);
   const groups = groupExpenses(filtered);
   const monthHasLending = hasLending(lending);
-  const isEmptyMonth = data.expenses.length === 0 && !monthHasLending;
+  const monthHasIncome = hasIncome(income);
+  const isEmptyMonth =
+    data.expenses.length === 0 && !monthHasLending && !monthHasIncome;
   const isFilteredEmpty = groups.due.length === 0 && groups.paid.length === 0;
   const showsLending =
     monthHasLending && (filter === "all" || filter === "lent");
-  // A month with only loans in it doesn't need "Nothing here yet" above them.
+  // Income isn't an expense, so only the unfiltered month shows it.
+  const showsIncome = monthHasIncome && filter === "all";
+  // A month with only loans or income in it doesn't need "Nothing here yet" above them.
   const showsFilteredEmpty =
-    isFilteredEmpty && filter !== "lent" && !(filter === "all" && showsLending);
+    isFilteredEmpty &&
+    filter !== "lent" &&
+    !(filter === "all" && (showsLending || showsIncome));
   const showsExpenseList =
     !isFilteredEmpty && filter !== "lent" && !showsFilteredEmpty;
   /** The compact board's loans: still owed under Still due, settled under Paid. */
@@ -186,6 +216,39 @@ export function ExpenseMonthView({
         framed={false}
       />
     ) : null;
+  /** The compact board's income: still expected under Still due, received under Paid. */
+  const compactIncome = (part: CompactIncomePart) =>
+    showsIncome ? (
+      <CompactIncomeList
+        income={income}
+        today={today}
+        money={money}
+        dates={dates}
+        locale={locale}
+        part={part}
+        framed={false}
+      />
+    ) : null;
+  const incomeSection = showsIncome ? (
+    view === "compact" ? (
+      <CompactIncomeList
+        income={income}
+        today={today}
+        money={money}
+        dates={dates}
+        locale={locale}
+      />
+    ) : (
+      <IncomeCard
+        income={income}
+        today={today}
+        money={money}
+        dates={dates}
+        locale={locale}
+      />
+    )
+  ) : null;
+  const monthName = formatMonthLabel(data.month, locale, "monthOnly");
   const lentSection = showsLending ? (
     view === "compact" ? (
       <CompactLentList
@@ -204,11 +267,13 @@ export function ExpenseMonthView({
   ) : null;
   const monthOptions = monthOptionsFor(
     monthActions(data.month, progress, {
-      missedMonthHasCarry: (missedMonthPreview?.carriedCount ?? 0) > 0,
+      missedMonthHasCarry:
+        missedMonthPreview !== null && hasCarry(missedMonthPreview),
     }),
     {
       viewedMonth: data.month,
       expenses: data.expenses,
+      incomes: income.incomes,
       lastCompletion,
       missedMonthPreview,
       money,
@@ -219,136 +284,179 @@ export function ExpenseMonthView({
   const completedNote = completion ? (
     <MonthCompletedNote
       completedOn={dates.formatShort(completion.completedOn)}
-      carried={carriedSummary(
-        nextMonthName,
-        completion.carriedCount,
-        money.format(completion.carriedAmountMinor),
-      )}
+      carried={carriedSummary(nextMonthName, {
+        expenseCount: completion.carriedCount,
+        amount: money.format(completion.carriedAmountMinor),
+        incomeCount: completion.carriedIncomeCount,
+      })}
       nextMonthName={nextMonthName}
       nextMonthHref={expensesHref({ month: nextMonthKey(data.month) })}
     />
   ) : null;
 
+  const defaultDate = defaultExpenseDate(data.month, today);
+
   return (
     <ExpenseEditorProvider
       currency={data.currency}
       locale={locale}
-      defaultDate={defaultExpenseDate(data.month, today)}
+      defaultDate={defaultDate}
       today={today}
       suggestions={suggestions}
-      loanPeople={loanPeople}
     >
       <LoanEditorProvider
         currency={data.currency}
         locale={locale}
+        defaultDate={defaultDate}
         today={today}
+        people={loanPeople}
       >
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <MonthSwitcher
-              month={data.month}
-              currentMonth={currentMonth}
-              filter={filter}
-              locale={locale}
-              badge={completion ? <CompletedBadge /> : null}
-            />
-            <div className="flex items-center gap-2">
-              {monthOptions.length > 0 ? (
-                <MonthOptions
-                  monthLabel={formatMonthLabel(data.month, locale)}
-                  options={monthOptions}
-                />
-              ) : null}
-              <div className="hidden md:block">
-                <AddExpenseButton placement="inline" />
+        <IncomeEditorProvider
+          currency={data.currency}
+          locale={locale}
+          defaultDate={defaultDate}
+          today={today}
+          suggestions={incomeSuggestions}
+        >
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <MonthSwitcher
+                month={data.month}
+                currentMonth={currentMonth}
+                filter={filter}
+                locale={locale}
+                badge={completion ? <CompletedBadge /> : null}
+              />
+              <div className="flex items-center gap-2">
+                {monthOptions.length > 0 ? (
+                  <MonthOptions
+                    monthLabel={formatMonthLabel(data.month, locale)}
+                    options={monthOptions}
+                  />
+                ) : null}
+                <div className="hidden md:block">
+                  <AddMenu placement="inline" monthName={monthName} />
+                </div>
               </div>
             </div>
-          </div>
 
-          {isEmptyMonth ? (
-            <>
-              {completedNote}
-              <EmptyState
-                icon={ReceiptText}
-                title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
-                description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
-                action={<AddExpenseButton placement="inline" />}
-              />
-            </>
-          ) : (
-            <>
-              <ExpenseSummaryCard
-                summary={summary}
-                money={money}
-                lending={lending}
-                periodLabel={
-                  data.month === currentMonth
-                    ? "this month"
-                    : `in ${formatMonthLabel(data.month, locale)}`
-                }
-              />
+            {isEmptyMonth ? (
+              <>
+                {completedNote}
+                <EmptyState
+                  icon={ReceiptText}
+                  title={`No expenses in ${formatMonthLabel(data.month, locale, "monthOnly")}`}
+                  description="Log rent, bills and everyday spending. Recurring bills will fill in each new month automatically."
+                  action={<AddMenu placement="inline" monthName={monthName} />}
+                />
+              </>
+            ) : (
+              <>
+                <ExpenseSummaryCard
+                  summary={summary}
+                  money={money}
+                  income={
+                    monthHasIncome
+                      ? {
+                          receivedMinor: income.receivedMinor,
+                          expectedMinor: income.expectedMinor,
+                          totalMinor: income.totalMinor,
+                          balanceMinor: monthBalanceMinor(
+                            income,
+                            summary.totalMinor,
+                          ),
+                        }
+                      : undefined
+                  }
+                  periodLabel={
+                    data.month === currentMonth
+                      ? "this month"
+                      : `in ${formatMonthLabel(data.month, locale)}`
+                  }
+                  monthTitle={
+                    data.month === currentMonth
+                      ? "This month"
+                      : formatMonthLabel(data.month, locale)
+                  }
+                />
 
-              {completedNote}
+                {completedNote}
 
-              <div className="flex flex-col gap-5">
-                <div className="flex items-center justify-between gap-3">
-                  <ExpenseFilters
-                    month={data.month}
-                    active={filter}
-                    unpaidCount={summary.unpaidCount}
-                    loanCount={loanCount(lending)}
-                  />
-                  <ExpenseViewToggle view={view} />
-                </div>
-
-                {showsFilteredEmpty ? (
-                  <p className="border-border text-muted rounded-2xl border border-dashed px-4 py-10 text-center text-[15px]">
-                    {FILTERED_EMPTY_MESSAGES[filter]}
-                  </p>
-                ) : null}
-                {showsExpenseList ? (
-                  view === "compact" ? (
-                    <CompactExpenseList
-                      expenses={filtered}
-                      currency={data.currency}
-                      showsPaid={showsPaidExpenses(filter)}
-                      today={today}
-                      money={money}
-                      dates={dates}
-                      locale={locale}
-                      afterDue={compactLending("owed")}
-                      afterPaid={compactLending("settled")}
+                <div className="flex flex-col gap-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <ExpenseFilters
+                      month={data.month}
+                      active={filter}
+                      unpaidCount={summary.unpaidCount}
+                      loanCount={loanCount(lending)}
                     />
-                  ) : (
+                    <ExpenseViewToggle view={view} />
+                  </div>
+
+                  {showsFilteredEmpty ? (
+                    <p className="border-border text-muted rounded-2xl border border-dashed px-4 py-10 text-center text-[15px]">
+                      {FILTERED_EMPTY_MESSAGES[filter]}
+                    </p>
+                  ) : null}
+                  {showsExpenseList ? (
+                    view === "compact" ? (
+                      <CompactExpenseList
+                        expenses={filtered}
+                        currency={data.currency}
+                        showsPaid={showsPaidExpenses(filter)}
+                        today={today}
+                        money={money}
+                        dates={dates}
+                        locale={locale}
+                        afterDue={
+                          <>
+                            {compactIncome("expected")}
+                            {compactLending("owed")}
+                          </>
+                        }
+                        afterPaid={
+                          <>
+                            {compactIncome("received")}
+                            {compactLending("settled")}
+                          </>
+                        }
+                      />
+                    ) : (
+                      <ExpenseGroup
+                        kind="due"
+                        expenses={groups.due}
+                        today={today}
+                        money={money}
+                        dates={dates}
+                        locale={locale}
+                      />
+                    )
+                  ) : null}
+                  {/* In the compact board, income and loans already sit inside its columns. */}
+                  {showsExpenseList && view === "compact" ? null : (
+                    <>
+                      {incomeSection}
+                      {lentSection}
+                    </>
+                  )}
+                  {/* Paid comes last: nothing left to do there. */}
+                  {showsExpenseList && view === "comfortable" ? (
                     <ExpenseGroup
-                      kind="due"
-                      expenses={groups.due}
+                      kind="paid"
+                      expenses={groups.paid}
                       today={today}
                       money={money}
                       dates={dates}
                       locale={locale}
                     />
-                  )
-                ) : null}
-                {/* In the compact board, loans already sit inside its columns. */}
-                {showsExpenseList && view === "compact" ? null : lentSection}
-                {/* Paid comes last: nothing left to do there. */}
-                {showsExpenseList && view === "comfortable" ? (
-                  <ExpenseGroup
-                    kind="paid"
-                    expenses={groups.paid}
-                    today={today}
-                    money={money}
-                    dates={dates}
-                    locale={locale}
-                  />
-                ) : null}
-              </div>
-            </>
-          )}
-        </div>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </div>
+          <AddMenu placement="floating" monthName={monthName} />
+        </IncomeEditorProvider>
       </LoanEditorProvider>
-      <AddExpenseButton placement="floating" />
     </ExpenseEditorProvider>
   );
 }

@@ -10,9 +10,9 @@ import {
 import type { Expense } from "../domain/expense";
 import type { ExpenseSuggestion } from "../domain/expense-suggestions";
 import {
-  AddExpenseButton,
   EditExpenseButton,
   ExpenseEditorProvider,
+  useExpenseEditor,
 } from "../ui/expense-editor";
 import { ToastProvider } from "@/shared/ui/toast";
 import { buildExpense } from "./factories";
@@ -23,16 +23,6 @@ vi.mock("../application/expense-actions", () => ({
   removeExpense: vi.fn(),
   undoRemoveExpense: vi.fn(),
   markPaid: vi.fn(),
-}));
-vi.mock("@/modules/lending/application/loan-actions", () => ({
-  addLoan: vi.fn(),
-  editLoan: vi.fn(),
-  removeLoan: vi.fn(),
-  undoRemoveLoan: vi.fn(),
-  logRepayment: vi.fn(),
-  undoRepayment: vi.fn(),
-  writeOff: vi.fn(),
-  undoWriteOffLoan: vi.fn(),
 }));
 
 const addExpenseMock = vi.mocked(addExpense);
@@ -71,6 +61,16 @@ const SUGGESTIONS: ExpenseSuggestion[] = [
   },
 ];
 
+/** Stands in for the Add menu's "Expense" choice. */
+function NewExpenseButton() {
+  const { openNew } = useExpenseEditor();
+  return (
+    <button type="button" onClick={openNew}>
+      Add expense
+    </button>
+  );
+}
+
 function renderEditor(expense: Expense = GROCERIES) {
   return render(
     <ToastProvider>
@@ -80,9 +80,8 @@ function renderEditor(expense: Expense = GROCERIES) {
         defaultDate="2026-12-13"
         today="2026-12-13"
         suggestions={SUGGESTIONS}
-        loanPeople={["Mother"]}
       >
-        <AddExpenseButton placement="inline" />
+        <NewExpenseButton />
         <EditExpenseButton expense={expense}>{expense.name}</EditExpenseButton>
       </ExpenseEditorProvider>
     </ToastProvider>,
@@ -115,25 +114,6 @@ describe("expense editor", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Delete" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("switches a new entry to a loan, offering people lent to before", async () => {
-    renderEditor();
-
-    await userEvent.click(screen.getByRole("button", { name: "Add expense" }));
-    await userEvent.click(screen.getByLabelText("Lent"));
-
-    const sheet = screen.getByRole("dialog", { name: "New loan" });
-    expect(sheet).toHaveTextContent(
-      "Money you'll get back. It isn't counted as spent.",
-    );
-    await userEvent.click(
-      within(sheet).getByRole("button", { name: "Mother" }),
-    );
-    expect(within(sheet).getByLabelText("Lent to")).toHaveValue("Mother");
-    expect(
-      within(sheet).getByRole("button", { name: "Add loan" }),
-    ).toBeInTheDocument();
   });
 
   it("checks every field in the browser before calling the server", async () => {

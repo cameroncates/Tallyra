@@ -19,6 +19,14 @@ import {
 } from "../data/expense-repository";
 import { deleteExpense } from "../data/expense-deletion-repository";
 import { createRecurringExpense } from "../data/recurring-expense-repository";
+import {
+  createIncome,
+  createRecurringIncome,
+  findIncome,
+  listIncomesForMonth,
+  markIncomeReceived,
+} from "@/modules/income/data/income-repository";
+import { buildNewIncome } from "@/modules/income/__tests__/factories";
 import { buildNewExpense } from "./factories";
 
 vi.mock("@/modules/auth/application/current-user", () => ({
@@ -103,6 +111,7 @@ describe("completing and reopening a month", () => {
     expect(await completeMonth("2026-12")).toEqual({
       ok: true,
       carriedCount: 2,
+      carriedIncomeCount: 0,
       nextMonth: "2027-01",
     });
     expect(refresh).toHaveBeenCalled();
@@ -129,6 +138,85 @@ describe("completing and reopening a month", () => {
       carriedCount: 2,
       carriedAmountMinor: 33710,
       returnableCount: 2,
+      carriedIncomeCount: 0,
+      returnableIncomeCount: 0,
+    });
+  });
+
+  it("carries one-off income still expected, and reopening brings back what hasn't come in", async () => {
+    const user = await signIn();
+    const bonus = await createIncome(
+      user.id,
+      buildNewIncome({
+        name: "Bonus",
+        amountMinor: 50000,
+        date: "2026-12-30",
+        receivedOn: null,
+      }),
+    );
+    const refund = await createIncome(
+      user.id,
+      buildNewIncome({
+        name: "Refund",
+        amountMinor: 2000,
+        date: "2026-12-20",
+        receivedOn: null,
+      }),
+    );
+    await createIncome(user.id, buildNewIncome({ name: "Gift" }));
+    // A recurring income's missed month stays, like a bill's.
+    await createRecurringIncome(
+      user.id,
+      {
+        name: "Salary",
+        amountMinor: 90000000,
+        dayOfMonth: 1,
+        startsIn: "2026-12",
+        endsIn: null,
+        note: null,
+      },
+      null,
+    );
+
+    expect(await getCompletionPreview("2026-12")).toMatchObject({
+      carriedIncomeCount: 2,
+    });
+    expect(await completeMonth("2026-12")).toEqual({
+      ok: true,
+      carriedCount: 0,
+      carriedIncomeCount: 2,
+      nextMonth: "2027-01",
+    });
+    expect(
+      (await listIncomesForMonth(user.id, "2026-12")).map((i) => i.name),
+    ).toEqual(["Gift", "Salary"]);
+    expect(
+      (await listIncomesForMonth(user.id, "2027-01")).map(
+        ({ name, date, carriedFrom }) => [name, date, carriedFrom],
+      ),
+    ).toEqual([
+      ["Refund", "2027-01-20", "2026-12-20"],
+      ["Bonus", "2027-01-30", "2026-12-30"],
+    ]);
+    expect(await getMonthCompletion("2026-12")).toMatchObject({
+      carriedIncomeCount: 2,
+      returnableIncomeCount: 2,
+    });
+
+    // The refund came in during January, so it stays there.
+    await markIncomeReceived(user.id, refund.id, "2027-01-05");
+    expect(await reopenMonth("2026-12")).toEqual({
+      ok: true,
+      returnedCount: 0,
+      returnedIncomeCount: 1,
+    });
+    expect(await findIncome(user.id, bonus.id)).toMatchObject({
+      date: "2026-12-30",
+      carriedFrom: null,
+    });
+    expect(await findIncome(user.id, refund.id)).toMatchObject({
+      date: "2027-01-20",
+      carriedFrom: "2026-12-20",
     });
   });
 
@@ -153,6 +241,7 @@ describe("completing and reopening a month", () => {
     expect(await reopenMonth("2026-12")).toEqual({
       ok: true,
       returnedCount: 1,
+      returnedIncomeCount: 0,
     });
 
     expect(
@@ -183,6 +272,7 @@ describe("completing and reopening a month", () => {
     expect(await reopenMonth("2026-12")).toEqual({
       ok: true,
       returnedCount: 1,
+      returnedIncomeCount: 0,
     });
   });
 
@@ -205,10 +295,12 @@ describe("completing and reopening a month", () => {
       carriedCount: 2,
       carriedAmountMinor: 33710,
       unpaidBillCount: 1,
+      carriedIncomeCount: 0,
     });
     expect(await completeMonth("2026-12")).toEqual({
       ok: true,
       carriedCount: 2,
+      carriedIncomeCount: 0,
       nextMonth: "2027-01",
     });
 
@@ -225,6 +317,7 @@ describe("completing and reopening a month", () => {
     expect(await reopenMonth("2026-12")).toEqual({
       ok: true,
       returnedCount: 2,
+      returnedIncomeCount: 0,
     });
   });
 

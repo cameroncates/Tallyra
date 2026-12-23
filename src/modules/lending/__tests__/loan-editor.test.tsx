@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui/toast";
 import {
+  addLoan,
   editLoan,
   logRepayment,
   removeLoan,
@@ -14,6 +15,7 @@ import {
   EditLoanButton,
   LoanEditorProvider,
   LogRepaymentButton,
+  useLoanEditor,
 } from "../ui/loan-editor";
 import { buildLoan, buildRepayment } from "./factories";
 
@@ -38,16 +40,78 @@ const MOTHER = buildLoan({
   repayments: [buildRepayment({ amountMinor: 5000, paidOn: "2026-12-15" })],
 });
 
+/** Stands in for the Add menu's "Money lent" choice. */
+function NewLoanButton() {
+  const { openNew } = useLoanEditor();
+  return (
+    <button type="button" onClick={openNew}>
+      New loan
+    </button>
+  );
+}
+
 function renderEditor() {
   return render(
     <ToastProvider>
-      <LoanEditorProvider currency="PKR" locale="en-US" today={TODAY}>
+      <LoanEditorProvider
+        currency="PKR"
+        locale="en-US"
+        defaultDate="2026-12-20"
+        today={TODAY}
+        people={["Mother", "Saleem"]}
+      >
+        <NewLoanButton />
         <EditLoanButton loan={MOTHER}>Mother</EditLoanButton>
         <LogRepaymentButton loan={MOTHER} />
       </LoanEditorProvider>
     </ToastProvider>,
   );
 }
+
+describe("recording a new loan", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("opens its own sheet, offering people lent to before", async () => {
+    vi.mocked(addLoan).mockResolvedValue({ ok: true });
+    renderEditor();
+
+    await userEvent.click(screen.getByRole("button", { name: "New loan" }));
+    const sheet = screen.getByRole("dialog", { name: "New loan" });
+
+    expect(sheet).toHaveTextContent(
+      "Money you'll get back. It isn't counted as spent.",
+    );
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: "Saleem" }),
+    );
+    expect(within(sheet).getByLabelText("Lent to")).toHaveValue("Saleem");
+    await userEvent.type(within(sheet).getByLabelText("Amount"), "2,000");
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: "Add loan" }),
+    );
+
+    expect(addLoan).toHaveBeenCalledWith({
+      person: "Saleem",
+      amount: "2,000",
+      lentOn: "2026-12-20",
+      backBy: "",
+      note: "",
+    });
+  });
+
+  it("doesn't offer names when editing a loan", async () => {
+    renderEditor();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit Mother" }));
+    const sheet = screen.getByRole("dialog", { name: "Edit loan" });
+
+    expect(
+      within(sheet).queryByRole("button", { name: "Saleem" }),
+    ).not.toBeInTheDocument();
+  });
+});
 
 async function openRepayment() {
   await userEvent.click(

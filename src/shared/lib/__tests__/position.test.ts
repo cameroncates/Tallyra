@@ -44,4 +44,26 @@ describe("placeNextTo", () => {
     });
     expect(placement.top).toBe(8);
   });
+
+  it("lines its right edge up with the anchor's when asked", () => {
+    expect(
+      placeNextTo({
+        anchor: { top: 200, bottom: 244, left: 300, right: 380 },
+        panel,
+        viewport: { width: 1280, height: 800 },
+        align: "end",
+      }).left,
+    ).toBe(380 - 320);
+  });
+
+  it("still keeps an end-aligned panel inside the left edge", () => {
+    expect(
+      placeNextTo({
+        anchor: { top: 200, bottom: 244, left: 20, right: 100 },
+        panel,
+        viewport,
+        align: "end",
+      }).left,
+    ).toBe(8);
+  });
 });

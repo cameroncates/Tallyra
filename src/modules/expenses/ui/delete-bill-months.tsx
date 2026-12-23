@@ -10,21 +10,20 @@ import {
 } from "@/shared/ui/use-floating-panel";
 import type { RecurringScope } from "../domain/recurring-expense";
 
-const CHOICES: ReadonlyArray<{
-  scope: RecurringScope;
-  title: string;
-  detail: (month: string) => string;
-}> = [
-  {
-    scope: "thisMonth",
-    title: "Only this month",
-    detail: (month) => `Just ${month}. The bill continues.`,
-  },
-  {
-    scope: "futureMonths",
-    title: "This and future months",
-    detail: (month) => `${month} and later unpaid months. Paid months stay.`,
-  },
+/** What each choice says under its title, given the month, e.g. "December 2026". */
+export type DeleteMonthsDetails = Readonly<
+  Record<RecurringScope, (month: string) => string>
+>;
+
+const BILL_DETAILS: DeleteMonthsDetails = {
+  thisMonth: (month) => `Just ${month}. The bill continues.`,
+  futureMonths: (month) =>
+    `${month} and later unpaid months. Paid months stay.`,
+};
+
+const CHOICES: ReadonlyArray<{ scope: RecurringScope; title: string }> = [
+  { scope: "thisMonth", title: "Only this month" },
+  { scope: "futureMonths", title: "This and future months" },
 ];
 
 interface DeleteBillMonthsProps {
@@ -32,6 +31,8 @@ interface DeleteBillMonthsProps {
   monthLabel: string;
   onDelete: (scope: RecurringScope) => void;
   disabled: boolean;
+  /** The words under each choice; a monthly bill's by default. */
+  details?: DeleteMonthsDetails;
 }
 
 /**
@@ -42,6 +43,7 @@ export function DeleteBillMonths({
   monthLabel,
   onDelete,
   disabled,
+  details = BILL_DETAILS,
 }: DeleteBillMonthsProps) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -95,7 +97,7 @@ export function DeleteBillMonths({
           <p id={titleId} className={`${LABEL_CLASS_NAME} px-2 pt-1 pb-1`}>
             Delete which months?
           </p>
-          {CHOICES.map(({ scope, title, detail }) => (
+          {CHOICES.map(({ scope, title }) => (
             <button
               key={scope}
               type="button"
@@ -109,7 +111,7 @@ export function DeleteBillMonths({
                 {title}
               </span>
               <span className="text-muted text-[13px]">
-                {detail(monthLabel)}
+                {details[scope](monthLabel)}
               </span>
             </button>
           ))}

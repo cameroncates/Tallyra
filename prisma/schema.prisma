@@ -27,6 +27,8 @@ model User {
   expenseDeletions  ExpenseDeletion[]
   monthCompletions  MonthCompletion[]
   loans             Loan[]
+  incomes           Income[]
+  recurringIncomes  RecurringIncome[]
 
   @@map("users")
 }
@@ -161,6 +163,7 @@ model MonthCompletion {
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expenses Expense[]
+  incomes  Income[]
 
   @@unique([userId, month])
   @@map("month_completions")
@@ -266,4 +269,81 @@ model LoanRepayment {
 
   @@index([loanId])
   @@map("loan_repayments")
+}
+
+/// Money that came in (or is expected) in one month: a one-off, or a month of a
+/// recurring income such as a salary.
+model Income {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  /// Where it comes from, e.g. "Salary".
+  name        String    @db.VarChar(80)
+  /// Integer minor units, like an expense's amount.
+  amountMinor BigInt    @map("amount_minor")
+  /// When it's expected, or came in.
+  date        DateTime  @db.Date
+  /// Null while it's still expected.
+  receivedOn  DateTime? @map("received_on") @db.Date
+  note        String?   @db.VarChar(500)
+
+  recurringIncomeId String?   @map("recurring_income_id")
+  /// First day of the month this instance was generated for; keeps generation idempotent
+  /// even if the instance's own date is later edited.
+  recurringPeriod   DateTime? @map("recurring_period") @db.Date
+
+  /// Set while deleted: hidden from every list and total, but kept so a deleted month of
+  /// a recurring income isn't filled in again, and so Undo can bring it back. One id per
+  /// delete, so Undo restores exactly what that delete removed.
+  deletionId String? @map("deletion_id")
+
+  /// Set when completing a month carried this one-off, still expected, into the next
+  /// month: its date before the move. It stays after the move is final, as a record.
+  carriedFromDate   DateTime?        @map("carried_from_date") @db.Date
+  /// The completion that carried it, so reopening that month can move it back. Cleared
+  /// (by the database) when the completion is removed.
+  monthCompletionId String?          @map("month_completion_id")
+  monthCompletion   MonthCompletion? @relation(fields: [monthCompletionId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Ending or deleting a recurring income keeps its past months as history.
+  recurringIncome RecurringIncome? @relation(fields: [recurringIncomeId], references: [id], onDelete: SetNull)
+
+  @@unique([recurringIncomeId, recurringPeriod])
+  @@index([userId, date])
+  @@index([deletionId])
+  @@index([monthCompletionId])
+  @@map("incomes")
+}
+
+/// Income set up once, such as a salary; an Income is generated from it for every month it covers.
+model RecurringIncome {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  name        String    @db.VarChar(80)
+  amountMinor BigInt    @map("amount_minor")
+  /// 1–31; in shorter months it falls on the last day.
+  dayOfMonth  Int       @map("day_of_month") @db.SmallInt
+  /// First day of the first month it applies to.
+  startsOn    DateTime  @map("starts_on") @db.Date
+  /// First day of the last month it applies to; null while ongoing.
+  endsOn      DateTime? @map("ends_on") @db.Date
+  note        String?   @db.VarChar(500)
+
+  /// Set when deleting "this and future months" ended it: the delete's id and the end it
+  /// replaced, so Undo can put that end back.
+  endedByDeletionId String?   @map("ended_by_deletion_id")
+  previousEndsOn    DateTime? @map("previous_ends_on") @db.Date
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomes Income[]
+
+  @@index([userId])
+  @@index([endedByDeletionId])
+  @@map("recurring_incomes")
 }
