@@ -25,6 +25,14 @@ describe("createDateFormatter", () => {
     expect(dates.formatShort("2026-01-31")).toBe("Jan 31");
   });
 
+  it("formats a range in one month without repeating the month", () => {
+    // Intl puts thin spaces around the dash.
+    expect(dates.formatShortRange("2026-12-02", "2026-12-23")).toBe(
+      "Dec 2\u2009\u2013\u200923",
+    );
+    expect(dates.formatShortRange("2026-12-23", "2026-12-23")).toBe("Dec 23");
+  });
+
   it("rejects malformed dates", () => {
     expect(() => dates.formatShort("2026-12-1")).toThrow(RangeError);
   });

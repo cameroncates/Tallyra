@@ -2,7 +2,9 @@ import { formatCount } from "@/shared/lib/count";
 import type { CalendarDate, DateFormatter } from "@/shared/lib/date";
 import { sumMinorUnits, type MoneyFormatter } from "@/shared/lib/money";
 import type { Expense } from "../domain/expense";
+import { groupSameExpenses } from "../domain/same-expenses";
 import { EXPENSE_ROW_COLUMNS_CLASS_NAME, ExpenseRow } from "./expense-row";
+import { ExpenseRowGroup } from "./expense-row-group";
 
 const GROUPS = {
   due: { title: "Still due", totalClassName: "text-attention" },
@@ -18,7 +20,10 @@ interface ExpenseGroupProps {
   locale: string;
 }
 
-/** One card per group, with its count and total, and column labels from md up. */
+/**
+ * One card per group, with its count and total, and column labels from md up. Entries
+ * for the same thing fold into one row with their total.
+ */
 export function ExpenseGroup({
   kind,
   expenses,
@@ -61,9 +66,22 @@ export function ExpenseGroup({
         <span />
       </div>
       <ul className="divide-border/70 border-border/70 divide-y border-t md:border-t-0">
-        {expenses.map((expense) => (
-          <ExpenseRow key={expense.id} expense={expense} {...rowProps} />
-        ))}
+        {groupSameExpenses(expenses, (expense) => expense).map((entry) =>
+          entry.kind === "single" ? (
+            <ExpenseRow
+              key={entry.item.id}
+              expense={entry.item}
+              {...rowProps}
+            />
+          ) : (
+            <ExpenseRowGroup
+              key={entry.key}
+              section={kind}
+              expenses={entry.items}
+              {...rowProps}
+            />
+          ),
+        )}
       </ul>
     </section>
   );

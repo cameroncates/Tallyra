@@ -310,6 +310,7 @@ export function ExpenseMonthView({
                   view === "compact" ? (
                     <CompactExpenseList
                       expenses={filtered}
+                      currency={data.currency}
                       showsPaid={showsPaidExpenses(filter)}
                       today={today}
                       money={money}

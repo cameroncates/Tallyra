@@ -406,6 +406,139 @@ describe("ExpenseMonthView", () => {
     });
   });
 
+  describe("entries for the same thing", () => {
+    // Three payments to Father already made, a fourth still due, and a doctor's visit
+    // filed under another category.
+    const FATHER_MONTH: ExpenseMonth = {
+      ...DECEMBER,
+      expenses: [
+        buildExpense({
+          name: "Father",
+          category: "family",
+          amountMinor: 20_055_000,
+          date: "2026-12-02",
+          paidOn: "2026-12-02",
+          recurringExpenseId: "bill-father",
+        }),
+        buildExpense({
+          name: "Rent",
+          category: "housing",
+          amountMinor: 145_000,
+          date: "2026-12-05",
+          paidOn: "2026-12-05",
+        }),
+        buildExpense({
+          name: "father ",
+          category: "family",
+          amountMinor: 20_000_000,
+          date: "2026-12-23",
+          paidOn: "2026-12-23",
+        }),
+        buildExpense({
+          name: "Father",
+          category: "family",
+          amountMinor: 30_000_000,
+          date: "2026-12-23",
+          paidOn: "2026-12-23",
+        }),
+        buildExpense({
+          name: "Father",
+          category: "family",
+          amountMinor: 5_000_000,
+          date: "2026-12-28",
+          paidOn: null,
+        }),
+        buildExpense({
+          name: "Father",
+          category: "health",
+          amountMinor: 80_000,
+          date: "2026-12-10",
+          paidOn: "2026-12-10",
+        }),
+      ],
+    };
+
+    function sectionOf(title: string) {
+      return screen.getByRole("heading", { name: title }).closest("section")!;
+    }
+
+    it("folds them into one row with their total, where the first one was", () => {
+      renderMonth({ data: FATHER_MONTH, today: "2026-12-23" });
+
+      const paid = sectionOf("Paid");
+      // The card still counts every expense.
+      expect(paid).toHaveTextContent("Paid5 expenses");
+      const group = within(paid).getByText("Family support · 3 payments");
+      const row = group.closest("summary")!;
+      expect(row).toHaveTextContent("Father");
+      expect(row).toHaveTextContent("Dec 2 – 23");
+      expect(row).toHaveTextContent("All paid");
+      expect(row).toHaveTextContent("$700,550.00");
+      expect(groupNames("Paid")[0]).toBe("Father");
+    });
+
+    it("opens onto each entry, which keeps its own Mark unpaid", async () => {
+      renderMonth({ data: FATHER_MONTH, today: "2026-12-23" });
+      const row = within(sectionOf("Paid"))
+        .getByText("Family support · 3 payments")
+        .closest("summary")!;
+
+      await userEvent.click(row);
+
+      expect(row.closest("details")).toHaveAttribute("open");
+      const entries = within(
+        screen.getByRole("list", { name: "Father, 3 payments" }),
+      ).getAllByRole("listitem");
+      expect(entries.map((entry) => entry.textContent)).toEqual([
+        expect.stringMatching(/Recurring.*Dec 2.*\$200,550\.00/),
+        // Same day, so by name: "Father" before "father ".
+        expect.stringMatching(/One-time.*Dec 23.*\$300,000\.00/),
+        expect.stringMatching(/One-time.*Dec 23.*\$200,000\.00/),
+      ]);
+      entries.forEach((entry) =>
+        expect(
+          within(entry).getByRole("button", { name: /Mark .* unpaid/ }),
+        ).toBeInTheDocument(),
+      );
+    });
+
+    it("keeps an unpaid one under Still due, and another category apart", () => {
+      renderMonth({ data: FATHER_MONTH, today: "2026-12-23" });
+
+      expect(groupNames("Still due")).toEqual(["Father"]);
+      expect(within(sectionOf("Paid")).getByText("Health")).toBeInTheDocument();
+    });
+
+    it("shows a slim row with a count in the compact view, totalled as rows are ticked", async () => {
+      vi.mocked(markPaid).mockReturnValue(pendingSave({ ok: true as const }));
+      renderMonth({ data: FATHER_MONTH, today: "2026-12-23", view: "compact" });
+
+      const paidList = screen.getByRole("list", { name: "Paid" });
+      const group = within(paidList).getByText("×3").closest("summary")!;
+      expect(group).toHaveTextContent("Father×3");
+      expect(group).toHaveTextContent("$700,550");
+      expect(
+        screen.getByRole("checkbox", { name: "Father, Dec 2, paid" }),
+      ).toBeChecked();
+
+      await userEvent.click(
+        within(screen.getByRole("list", { name: "Still due" })).getByRole(
+          "checkbox",
+          { name: "Father paid" },
+        ),
+      );
+
+      // The fourth payment joins the group at once, and the total follows.
+      expect(
+        within(paidList).getByText("×4").closest("summary"),
+      ).toHaveTextContent("$750,550");
+      expect(
+        screen.getByRole("checkbox", { name: "Father, Dec 28, paid" }),
+      ).toBeChecked();
+      expect(screen.getByText("All paid.")).toBeInTheDocument();
+    });
+  });
+
   it("shows an empty state for a month without expenses", () => {
     renderMonth({ data: { ...DECEMBER, expenses: [] } });
 

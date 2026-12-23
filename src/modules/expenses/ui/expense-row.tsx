@@ -1,4 +1,4 @@
-import { Repeat } from "lucide-react";
+import { Repeat, Tally1 } from "lucide-react";
 import type { CalendarDate, DateFormatter } from "@/shared/lib/date";
 import type { MoneyFormatter } from "@/shared/lib/money";
 import { expenseCategoryLabel } from "../domain/categories";
@@ -20,12 +20,17 @@ import { MarkPaidButton } from "./mark-paid-button";
 export const EXPENSE_ROW_COLUMNS_CLASS_NAME =
   "md:grid md:grid-cols-[2.5rem_minmax(0,1fr)_6rem_9.25rem_7rem_7rem] md:gap-x-4";
 
-interface ExpenseRowProps {
+export interface ExpenseRowProps {
   expense: Expense;
   today: CalendarDate;
   money: MoneyFormatter;
   dates: DateFormatter;
   locale: string;
+  /**
+   * Inside a group of the same expense: the group row already shows the name, icon and
+   * category, so this row leads with a guide line and says whether it's recurring.
+   */
+  inGroup?: boolean;
 }
 
 /** The status line under the name on phones, e.g. "Overdue · Dec 2". */
@@ -33,6 +38,7 @@ function StatusLine({
   expense,
   today,
   dates,
+  inGroup = false,
 }: Omit<ExpenseRowProps, "money" | "locale">) {
   const date = dates.formatShort(expense.date);
 
@@ -54,7 +60,8 @@ function StatusLine({
         : "";
   return (
     <span className="text-muted">
-      {expense.recurringExpenseId ? `Recurring · ${date}` : date}
+      {/* In a group the row's title already says "Recurring". */}
+      {expense.recurringExpenseId && !inGroup ? `Recurring · ${date}` : date}
       {paidOn}
     </span>
   );
@@ -68,6 +75,23 @@ const STATUS_PILL_CLASS_NAMES: Readonly<Record<ExpenseStatus["kind"], string>> =
     // Not amber (it's settled and needs no attention), and not the grey of "Due" either.
     paidLate: "bg-tone-violet-soft text-tone-violet",
   };
+
+export function StatusPill({
+  kind,
+  label,
+}: {
+  kind: ExpenseStatus["kind"];
+  label: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap ${STATUS_PILL_CLASS_NAMES[kind]}`}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {label}
+    </span>
+  );
+}
 
 export function statusLabel(
   status: ExpenseStatus,
@@ -103,6 +127,7 @@ export function ExpenseRow({
   money,
   dates,
   locale,
+  inGroup = false,
 }: ExpenseRowProps) {
   const carriedFrom = carriedFromLabel(expense, locale);
   const status = expenseStatus(expense, today);
@@ -111,46 +136,55 @@ export function ExpenseRow({
     <li className="relative">
       <EditExpenseButton
         expense={expense}
-        className={`hover:bg-surface-muted/60 flex w-full items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:-outline-offset-2 md:min-h-17 md:px-5 md:py-2 ${EXPENSE_ROW_COLUMNS_CLASS_NAME}`}
+        className={`hover:bg-surface-muted/60 flex w-full items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:-outline-offset-2 md:px-5 ${inGroup ? "md:min-h-14 md:py-1.5" : "md:min-h-17 md:py-2"} ${EXPENSE_ROW_COLUMNS_CLASS_NAME}`}
       >
-        <CategoryIcon category={expense.category} />
+        {inGroup ? (
+          <GroupGuide />
+        ) : (
+          <CategoryIcon category={expense.category} />
+        )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="text-ink truncate text-[15px] font-semibold">
-              {expense.name}
-            </span>
+            {inGroup ? (
+              <GroupedTitle expense={expense} />
+            ) : (
+              <span className="text-ink truncate text-[15px] font-semibold">
+                {expense.name}
+              </span>
+            )}
             {carriedFrom ? <CarriedTag label={carriedFrom} /> : null}
           </span>
           <span className="text-[13px] md:hidden">
-            <span className="sr-only">
-              {expenseCategoryLabel(expense.category)},{" "}
+            {inGroup ? null : (
+              <span className="sr-only">
+                {expenseCategoryLabel(expense.category)},{" "}
+              </span>
+            )}
+            <StatusLine
+              expense={expense}
+              today={today}
+              dates={dates}
+              inGroup={inGroup}
+            />
+          </span>
+          {inGroup ? null : (
+            <span className="text-muted hidden items-center gap-1.5 text-[13px] md:flex">
+              {expenseCategoryLabel(expense.category)}
+              {expense.recurringExpenseId ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <Repeat className="size-3.5" aria-hidden="true" />
+                  Recurring
+                </>
+              ) : null}
             </span>
-            <StatusLine expense={expense} today={today} dates={dates} />
-          </span>
-          <span className="text-muted hidden items-center gap-1.5 text-[13px] md:flex">
-            {expenseCategoryLabel(expense.category)}
-            {expense.recurringExpenseId ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <Repeat className="size-3.5" aria-hidden="true" />
-                Recurring
-              </>
-            ) : null}
-          </span>
+          )}
         </span>
         <span className="text-ink-soft hidden text-sm tabular-nums md:block">
           {dates.formatShort(expense.date)}
         </span>
         <span className="hidden md:block">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap ${STATUS_PILL_CLASS_NAMES[status.kind]}`}
-          >
-            <span
-              aria-hidden="true"
-              className="size-1.5 rounded-full bg-current"
-            />
-            {statusLabel(status, dates)}
-          </span>
+          <StatusPill kind={status.kind} label={statusLabel(status, dates)} />
         </span>
         <span className="flex flex-col items-end gap-1.5">
           <span className="text-ink font-semibold tabular-nums">
@@ -170,5 +204,27 @@ export function ExpenseRow({
         />
       </span>
     </li>
+  );
+}
+
+/** Keeps a grouped row's columns in line; the group's list draws its guide line here. */
+function GroupGuide() {
+  return <span aria-hidden="true" className="w-10 shrink-0" />;
+}
+
+/** "Recurring" or "One-time", with the name kept for screen readers. */
+function GroupedTitle({ expense }: { expense: Expense }) {
+  const recurring = expense.recurringExpenseId !== null;
+  return (
+    <span className="text-ink-soft flex min-w-0 items-center gap-2 text-[15px] font-medium">
+      <span className="sr-only">{expense.name}, </span>
+      {/* Both kinds carry an icon, so their words line up. */}
+      {recurring ? (
+        <Repeat className="text-muted size-4 shrink-0" aria-hidden="true" />
+      ) : (
+        <Tally1 className="text-muted size-4 shrink-0" aria-hidden="true" />
+      )}
+      {recurring ? "Recurring" : "One-time"}
+    </span>
   );
 }

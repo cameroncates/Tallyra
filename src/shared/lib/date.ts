@@ -10,6 +10,8 @@ export interface DateFormatter {
   formatMedium(date: CalendarDate): string;
   /** `2026-12-01` → "Tuesday, December 1, 2026", e.g. for screen readers. */
   formatLong(date: CalendarDate): string;
+  /** `2026-12-02`, `2026-12-23` → "Dec 2 – 23"; one date when both are the same day. */
+  formatShortRange(from: CalendarDate, to: CalendarDate): string;
   /** `2026-12-01` → "1": the day of the month in the locale's digits. */
   formatDay(date: CalendarDate): string;
   /** Short weekday names, starting on `firstDayOfWeek` (1 = Monday … 7 = Sunday). */
@@ -46,6 +48,8 @@ export function createDateFormatter(locale: string): DateFormatter {
   return {
     formatShort: (date) => short.format(toUtcDate(date)),
     formatMedium: (date) => medium.format(toUtcDate(date)),
+    formatShortRange: (from, to) =>
+      short.formatRange(toUtcDate(from), toUtcDate(to)),
     formatLong: (date) => long.format(toUtcDate(date)),
     formatDay: (date) => day.format(toUtcDate(date)),
     weekdayNames(firstDayOfWeek) {

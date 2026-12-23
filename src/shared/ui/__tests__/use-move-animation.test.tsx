@@ -88,6 +88,27 @@ describe("useMoveAnimation", () => {
     ]);
   });
 
+  it("leaves hidden elements alone, as they have no place to slide from", () => {
+    stubReducedMotion(false);
+    const animate = stubLayout();
+    const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+    const visibleBox = layout.getMockImplementation()!;
+    // "first" starts hidden (e.g. in a closed disclosure), so its box is empty there.
+    layout.mockImplementation(function (this: Element) {
+      return this.textContent === "first" &&
+        this.previousElementSibling === null
+        ? new DOMRect(0, 0, 0, 0)
+        : visibleBox.call(this);
+    });
+    render(<Rows initial={["first", "second", "third"]} />);
+
+    act(() => screen.getByRole("button", { name: "Reverse" }).click());
+
+    expect(animate.mock.contexts.map((element) => element.textContent)).toEqual(
+      ["third"],
+    );
+  });
+
   it("only animates the change that follows a capture", () => {
     stubReducedMotion(false);
     const animate = stubLayout();

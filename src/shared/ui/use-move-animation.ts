@@ -25,6 +25,10 @@ function measure(container: HTMLElement): Map<string, Offset> {
         return;
       }
       const box = element.getBoundingClientRect();
+      // Hidden (e.g. inside a closed disclosure): it has no place to slide from or to.
+      if (box.width === 0 && box.height === 0) {
+        return;
+      }
       offsets.set(key, { x: box.left - origin.left, y: box.top - origin.top });
     });
   return offsets;
