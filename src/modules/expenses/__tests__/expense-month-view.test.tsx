@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markPaid, markUnpaid } from "../application/expense-actions";
 import { chooseExpenseView } from "../application/expense-view-actions";
 import type { MonthCompletionSummary } from "../application/get-month-completion";
+import {
+  lendingMonth,
+  type LendingMonth,
+} from "@/modules/lending/domain/lending-month";
 import type { CompletionPreview } from "../domain/month-completion";
 import {
   completeMonth,
@@ -14,6 +18,10 @@ import type { ExpenseFilter } from "../domain/expense-month";
 import type { ExpenseView } from "../domain/expense-view";
 import { ExpenseMonthView } from "../ui/expense-month-view";
 import { ToastProvider } from "@/shared/ui/toast";
+import {
+  buildLoan,
+  buildRepayment,
+} from "@/modules/lending/__tests__/factories";
 import { buildExpense } from "./factories";
 
 vi.mock("../application/expense-actions", () => ({
@@ -23,6 +31,16 @@ vi.mock("../application/expense-actions", () => ({
   undoRemoveExpense: vi.fn(),
   markPaid: vi.fn(),
   markUnpaid: vi.fn(),
+}));
+vi.mock("@/modules/lending/application/loan-actions", () => ({
+  addLoan: vi.fn(),
+  editLoan: vi.fn(),
+  removeLoan: vi.fn(),
+  undoRemoveLoan: vi.fn(),
+  logRepayment: vi.fn(),
+  undoRepayment: vi.fn(),
+  writeOff: vi.fn(),
+  undoWriteOffLoan: vi.fn(),
 }));
 vi.mock("../application/expense-view-actions", () => ({
   chooseExpenseView: vi.fn(),
@@ -98,6 +116,7 @@ function renderMonth({
   completion = null,
   lastCompletion = null,
   missedMonthPreview = null,
+  lending = lendingMonth([], "2026-12", "2026-12-13"),
   view = "comfortable",
 }: {
   data?: ExpenseMonth;
@@ -109,6 +128,7 @@ function renderMonth({
   completion?: MonthCompletionSummary | null;
   lastCompletion?: MonthCompletionSummary | null;
   missedMonthPreview?: CompletionPreview | null;
+  lending?: LendingMonth;
   view?: ExpenseView;
 } = {}) {
   return render(
@@ -123,6 +143,8 @@ function renderMonth({
         completion={completion}
         lastCompletion={lastCompletion}
         missedMonthPreview={missedMonthPreview}
+        lending={lending}
+        loanPeople={[]}
         locale="en-US"
       />
     </ToastProvider>,
@@ -287,6 +309,101 @@ describe("ExpenseMonthView", () => {
     expect(
       screen.getByText("Nothing left to pay this month."),
     ).toBeInTheDocument();
+  });
+
+  describe("lending", () => {
+    const LENDING = lendingMonth(
+      [
+        buildLoan({
+          person: "Mother",
+          amountMinor: 1300000,
+          lentOn: "2026-12-03",
+          repayments: [
+            buildRepayment({ amountMinor: 500000, paidOn: "2026-12-10" }),
+          ],
+        }),
+      ],
+      "2026-12",
+      "2026-12-13",
+    );
+
+    it("adds what was lent to the summary without counting it as spent", () => {
+      renderMonth({ lending: LENDING });
+
+      const summary = screen.getByRole("region", { name: "Month summary" });
+      expect(summary).toHaveTextContent("Spent this month$2,143.75");
+      expect(summary).toHaveTextContent(
+        "Lent $13,000.00 · not counted as spent",
+      );
+      expect(summary).toHaveTextContent("$8,000.00 still owed to you");
+    });
+
+    it("shows the Lent card after the expenses, with its own filter", () => {
+      renderMonth({ lending: LENDING });
+
+      expect(screen.getByRole("region", { name: "Lent" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Lent · 1" })).toHaveAttribute(
+        "href",
+        "/expenses?month=2026-12&filter=lent",
+      );
+    });
+
+    it("puts Lent before Paid: paid expenses need nothing more", () => {
+      renderMonth({ lending: LENDING });
+
+      const order = screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent)
+        .filter((title) => ["Still due", "Lent", "Paid"].includes(title ?? ""));
+      expect(order).toEqual(["Still due", "Lent", "Paid"]);
+    });
+
+    it("puts loans still owed under Still due in the compact view", () => {
+      renderMonth({ lending: LENDING, view: "compact" });
+
+      const dueColumn = screen
+        .getByRole("list", { name: "Still due" })
+        .closest("section")?.parentElement;
+      expect(
+        within(dueColumn!).getByRole("list", { name: "Lent" }),
+      ).toBeInTheDocument();
+    });
+
+    it("shows a slim Lent list in the compact view", () => {
+      renderMonth({ lending: LENDING, view: "compact" });
+
+      expect(screen.getByRole("list", { name: "Lent" })).toBeInTheDocument();
+      // The comfortable card's column labels aren't part of the compact list.
+      expect(screen.queryByText("Paid back")).not.toBeInTheDocument();
+    });
+
+    it("shows only the Lent card under the Lent filter", () => {
+      renderMonth({ lending: LENDING, filter: "lent" });
+
+      expect(screen.getByRole("region", { name: "Lent" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Still due" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides the Lent filter in a month with no lending", () => {
+      renderMonth();
+
+      expect(
+        screen.queryByRole("link", { name: /^Lent/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Lent" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("treats a month with only loans as a month with something in it", () => {
+      renderMonth({ data: { ...DECEMBER, expenses: [] }, lending: LENDING });
+
+      expect(screen.queryByText(/No expenses in/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Lent" })).toBeInTheDocument();
+    });
   });
 
   it("shows an empty state for a month without expenses", () => {

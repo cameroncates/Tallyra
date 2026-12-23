@@ -34,7 +34,8 @@ export function summarizeExpenses(
   };
 }
 
-export const EXPENSE_FILTERS = ["all", "unpaid", "recurring"] as const;
+/** "lent" shows only the Lent card: loans aren't expenses, so no expense matches it. */
+export const EXPENSE_FILTERS = ["all", "unpaid", "recurring", "lent"] as const;
 export type ExpenseFilter = (typeof EXPENSE_FILTERS)[number];
 export const DEFAULT_EXPENSE_FILTER: ExpenseFilter = "all";
 
@@ -58,6 +59,8 @@ export function filterExpenses(
       return expenses.filter((expense) => !isPaid(expense));
     case "recurring":
       return expenses.filter(isRecurring);
+    case "lent":
+      return [];
     case "all":
       return [...expenses];
   }

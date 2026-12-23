@@ -5,6 +5,7 @@ import {
   yearPage,
   parseMonthKey,
   firstDayOfMonth,
+  lastDayOfMonth,
   monthKeyOf,
   nextMonthKey,
   isMonthKey,
@@ -51,6 +52,15 @@ describe("nextMonthKey", () => {
 
   it("rolls over into the next year", () => {
     expect(nextMonthKey("2026-12")).toBe("2027-01");
+  });
+});
+
+describe("lastDayOfMonth", () => {
+  it("returns the month's last day, leap years included", () => {
+    expect(lastDayOfMonth("2026-12")).toBe("2026-12-31");
+    expect(lastDayOfMonth("2027-02")).toBe("2027-02-28");
+    expect(lastDayOfMonth("2028-02")).toBe("2028-02-29");
+    expect(lastDayOfMonth("2026-11")).toBe("2026-11-30");
   });
 });
 

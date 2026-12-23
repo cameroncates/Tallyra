@@ -7,12 +7,15 @@ interface ExpenseSummaryCardProps {
   money: MoneyFormatter;
   /** "this month" or e.g. "in November 2026". */
   periodLabel: string;
+  /** Money lent this month and still owed to the person; never part of what was spent. */
+  lending?: { lentMinor: number; owedMinor: number };
 }
 
 export function ExpenseSummaryCard({
   summary,
   money,
   periodLabel,
+  lending,
 }: ExpenseSummaryCardProps) {
   const recurringPercent =
     summary.recurringCount === 0
@@ -40,6 +43,28 @@ export function ExpenseSummaryCard({
           </div>
         ) : null}
       </div>
+
+      {lending && (lending.lentMinor > 0 || lending.owedMinor > 0) ? (
+        <div className="border-on-accent/20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t pt-3 text-[13px]">
+          <span className="text-on-accent/80">
+            {lending.lentMinor > 0 ? (
+              <>
+                <strong className="text-on-accent font-semibold">
+                  Lent {money.format(lending.lentMinor)}
+                </strong>{" "}
+                · not counted as spent
+              </>
+            ) : (
+              "Lent money isn't counted as spent"
+            )}
+          </span>
+          {lending.owedMinor > 0 ? (
+            <span className="text-on-accent font-semibold tabular-nums">
+              {money.format(lending.owedMinor)} still owed to you
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {summary.recurringCount > 0 ? (
         <div className="flex flex-col gap-2">

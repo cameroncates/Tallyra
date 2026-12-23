@@ -7,12 +7,15 @@ const FILTER_LABELS: Readonly<Record<ExpenseFilter, string>> = {
   all: "All",
   unpaid: "Unpaid",
   recurring: "Recurring",
+  lent: "Lent",
 };
 
 interface ExpenseFiltersProps {
   month: MonthKey;
   active: ExpenseFilter;
   unpaidCount: number;
+  /** Loans the month shows; the Lent filter only appears when there are some. */
+  loanCount: number;
 }
 
 /** Links rather than tabs: each filter has its own URL and works without JavaScript. */
@@ -20,11 +23,15 @@ export function ExpenseFilters({
   month,
   active,
   unpaidCount,
+  loanCount,
 }: ExpenseFiltersProps) {
+  const filters = EXPENSE_FILTERS.filter(
+    (filter) => filter !== "lent" || loanCount > 0 || active === "lent",
+  );
   return (
     <nav aria-label="Filter expenses" className="min-w-0">
       <ul className="flex [scrollbar-width:none] gap-2 overflow-x-auto md:flex-wrap md:overflow-visible">
-        {EXPENSE_FILTERS.map((filter) => (
+        {filters.map((filter) => (
           <li key={filter}>
             <Link
               href={expensesHref({ month, filter })}
@@ -36,6 +43,7 @@ export function ExpenseFilters({
               {filter === "unpaid" && unpaidCount > 0
                 ? ` · ${unpaidCount}`
                 : ""}
+              {filter === "lent" && loanCount > 0 ? ` · ${loanCount}` : ""}
             </Link>
           </li>
         ))}

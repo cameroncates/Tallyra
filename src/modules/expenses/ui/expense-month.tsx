@@ -1,4 +1,8 @@
 import { cookies } from "next/headers";
+import {
+  getLendingMonth,
+  getLoanPeople,
+} from "@/modules/lending/application/get-lending-month";
 import { connection } from "next/server";
 import { DEFAULT_LOCALE, DEFAULT_TIME_ZONE } from "@/shared/config/locale";
 import { currentCalendarDate } from "@/shared/lib/date";
@@ -51,6 +55,8 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
     completion,
     lastCompletion,
     missedMonthPreview,
+    lending,
+    loanPeople,
   ] = await Promise.all([
     getExpenseMonth(month),
     getExpenseSuggestions(),
@@ -60,6 +66,8 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
       ? getMonthCompletion(lastCompletedMonth)
       : null,
     missed ? getCompletionPreview(missed) : null,
+    getLendingMonth(month, today),
+    getLoanPeople(),
   ]);
 
   return (
@@ -75,6 +83,8 @@ export async function ExpenseMonth({ searchParams }: ExpenseMonthProps) {
         lastCompletedMonth === month ? completion : lastCompletion
       }
       missedMonthPreview={missedMonthPreview}
+      lending={lending}
+      loanPeople={loanPeople}
       locale={DEFAULT_LOCALE}
     />
   );

@@ -1,4 +1,4 @@
-import type { CalendarDate } from "./date";
+import { addDays, type CalendarDate } from "./date";
 
 /** A calendar month as `YYYY-MM`, e.g. `2026-12`. */
 export type MonthKey = string;
@@ -62,6 +62,11 @@ export function nextMonthKey(monthKey: MonthKey): MonthKey {
 export function firstDayOfMonth(monthKey: MonthKey): CalendarDate {
   parseMonthKey(monthKey);
   return `${monthKey}-01`;
+}
+
+/** `2026-12` → `2026-12-31`; `2027-02` → `2027-02-28`. */
+export function lastDayOfMonth(monthKey: MonthKey): CalendarDate {
+  return addDays(firstDayOfMonth(nextMonthKey(monthKey)), -1);
 }
 
 /** `2026-12-15` → `2026-12`. */

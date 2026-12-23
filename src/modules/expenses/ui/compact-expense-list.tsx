@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { CalendarDate, DateFormatter } from "@/shared/lib/date";
 import type { MoneyFormatter } from "@/shared/lib/money";
 import type { Expense } from "../domain/expense";
@@ -13,6 +14,8 @@ interface CompactExpenseListProps {
   money: MoneyFormatter;
   dates: DateFormatter;
   locale: string;
+  afterDue?: ReactNode;
+  afterPaid?: ReactNode;
 }
 
 /**
@@ -26,6 +29,8 @@ export function CompactExpenseList({
   money,
   dates,
   locale,
+  afterDue,
+  afterPaid,
 }: CompactExpenseListProps) {
   const rows: CompactRow[] = expenses.map((expense) => ({
     expense,
@@ -36,5 +41,12 @@ export function CompactExpenseList({
     carriedFromLabel: carriedFromLabel(expense, locale),
   }));
 
-  return <CompactChecklist rows={rows} showsPaid={showsPaid} />;
+  return (
+    <CompactChecklist
+      rows={rows}
+      showsPaid={showsPaid}
+      afterDue={afterDue}
+      afterPaid={afterPaid}
+    />
+  );
 }

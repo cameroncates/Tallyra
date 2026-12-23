@@ -24,6 +24,16 @@ vi.mock("../application/expense-actions", () => ({
   undoRemoveExpense: vi.fn(),
   markPaid: vi.fn(),
 }));
+vi.mock("@/modules/lending/application/loan-actions", () => ({
+  addLoan: vi.fn(),
+  editLoan: vi.fn(),
+  removeLoan: vi.fn(),
+  undoRemoveLoan: vi.fn(),
+  logRepayment: vi.fn(),
+  undoRepayment: vi.fn(),
+  writeOff: vi.fn(),
+  undoWriteOffLoan: vi.fn(),
+}));
 
 const addExpenseMock = vi.mocked(addExpense);
 const editExpenseMock = vi.mocked(editExpense);
@@ -70,6 +80,7 @@ function renderEditor(expense: Expense = GROCERIES) {
         defaultDate="2026-12-13"
         today="2026-12-13"
         suggestions={SUGGESTIONS}
+        loanPeople={["Mother"]}
       >
         <AddExpenseButton placement="inline" />
         <EditExpenseButton expense={expense}>{expense.name}</EditExpenseButton>
@@ -104,6 +115,25 @@ describe("expense editor", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Delete" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("switches a new entry to a loan, offering people lent to before", async () => {
+    renderEditor();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add expense" }));
+    await userEvent.click(screen.getByLabelText("Lent"));
+
+    const sheet = screen.getByRole("dialog", { name: "New loan" });
+    expect(sheet).toHaveTextContent(
+      "Money you'll get back. It isn't counted as spent.",
+    );
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: "Mother" }),
+    );
+    expect(within(sheet).getByLabelText("Lent to")).toHaveValue("Mother");
+    expect(
+      within(sheet).getByRole("button", { name: "Add loan" }),
+    ).toBeInTheDocument();
   });
 
   it("checks every field in the browser before calling the server", async () => {

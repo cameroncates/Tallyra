@@ -26,6 +26,7 @@ model User {
   recurringExpenses RecurringExpense[]
   expenseDeletions  ExpenseDeletion[]
   monthCompletions  MonthCompletion[]
+  loans             Loan[]
 
   @@map("users")
 }
@@ -139,6 +140,9 @@ model Expense {
   monthCompletionId String?          @map("month_completion_id")
   monthCompletion   MonthCompletion? @relation(fields: [monthCompletionId], references: [id], onDelete: SetNull)
 
+  /// Set when this expense records a loan that was written off.
+  writtenOffLoan Loan?
+
   @@unique([recurringExpenseId, recurringPeriod])
   @@index([userId, date])
   @@index([deletionId])
@@ -213,4 +217,53 @@ model ExpenseDeletion {
 
   @@index([userId, deletedAt])
   @@map("expense_deletions")
+}
+
+/// Money lent to someone, to be paid back. Never counted as spending: it stays the
+/// user's money until it's repaid, or written off (which records it as an expense).
+model Loan {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  /// Who it was lent to, e.g. "Mother".
+  person      String    @db.VarChar(80)
+  /// Integer minor units, like an expense's amount.
+  amountMinor BigInt    @map("amount_minor")
+  lentOn      DateTime  @map("lent_on") @db.Date
+  /// When they said they'd pay it back, if they did.
+  backBy      DateTime? @map("back_by") @db.Date
+  note        String?   @db.VarChar(500)
+
+  /// Set when what was still owed was written off.
+  writtenOffOn      DateTime? @map("written_off_on") @db.Date
+  writtenOffMinor   BigInt?   @map("written_off_minor")
+  /// The expense the write-off was recorded as. Kept on the loan if that expense goes.
+  writeOffExpenseId String?   @unique @map("write_off_expense_id")
+  writeOffExpense   Expense?  @relation(fields: [writeOffExpenseId], references: [id], onDelete: SetNull)
+
+  /// Set while the loan is deleted but can still be brought back with Undo; hidden
+  /// from every list and total.
+  deletedAt DateTime? @map("deleted_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repayments LoanRepayment[]
+
+  @@index([userId, lentOn])
+  @@map("loans")
+}
+
+/// Money paid back towards a loan; a loan can be paid back in parts.
+model LoanRepayment {
+  id          String   @id @default(cuid())
+  loanId      String   @map("loan_id")
+  amountMinor BigInt   @map("amount_minor")
+  paidOn      DateTime @map("paid_on") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  loan Loan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+
+  @@index([loanId])
+  @@map("loan_repayments")
 }

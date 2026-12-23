@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useRef, useTransition } from "react";
+import { useOptimistic, useRef, useTransition, type ReactNode } from "react";
 import {
   MOVE_KEY_ATTRIBUTE,
   useMoveAnimation,
@@ -46,6 +46,10 @@ interface CompactChecklistProps {
   rows: CompactRow[];
   /** False when the filter hides paid expenses, so there's no Paid section. */
   showsPaid: boolean;
+  /** Shown under Still due, in its column (e.g. loans still owed). */
+  afterDue?: ReactNode;
+  /** Shown under Paid, in its column (e.g. loans paid back). */
+  afterPaid?: ReactNode;
 }
 
 /**
@@ -53,7 +57,12 @@ interface CompactChecklistProps {
  * one after the other on phones. Ticking a row marks it paid at once and slides it to the
  * other section; if saving fails it slides back and says so.
  */
-export function CompactChecklist({ rows, showsPaid }: CompactChecklistProps) {
+export function CompactChecklist({
+  rows,
+  showsPaid,
+  afterDue,
+  afterPaid,
+}: CompactChecklistProps) {
   const [shownRows, showPaidChange] = useOptimistic(rows, withPaidChange);
   const [, startTransition] = useTransition();
   const showToast = useToast();
@@ -85,34 +94,35 @@ export function CompactChecklist({ rows, showsPaid }: CompactChecklistProps) {
         const sectionRows = shownRows.filter(
           (row) => row.paid === section.paid,
         );
+        // Each column holds its section and whatever belongs under it.
         return (
-          <section
-            key={section.title}
-            className="md:border-border md:bg-surface md:rounded-[18px] md:border md:px-2 md:py-1"
-          >
-            <h3 className="text-muted px-2 pt-2.5 pb-1 text-xs font-semibold">
-              {section.title}{" "}
-              <span className="font-medium">· {sectionRows.length}</span>
-            </h3>
-            {sectionRows.length === 0 ? (
-              <p className="text-muted px-2 pt-1 pb-3 text-sm">
-                {section.emptyMessage}
-              </p>
-            ) : (
-              <ul
-                aria-label={section.title}
-                className="divide-surface-muted flex flex-col divide-y"
-              >
-                {sectionRows.map((row) => (
-                  <ChecklistRow
-                    key={row.expense.id}
-                    row={row}
-                    onToggle={() => toggle(row)}
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
+          <div key={section.title} className="flex flex-col md:gap-4">
+            <section className="md:border-border md:bg-surface md:rounded-[18px] md:border md:px-2 md:py-1">
+              <h3 className="text-muted px-2 pt-2.5 pb-1 text-xs font-semibold">
+                {section.title}{" "}
+                <span className="font-medium">· {sectionRows.length}</span>
+              </h3>
+              {sectionRows.length === 0 ? (
+                <p className="text-muted px-2 pt-1 pb-3 text-sm">
+                  {section.emptyMessage}
+                </p>
+              ) : (
+                <ul
+                  aria-label={section.title}
+                  className="divide-surface-muted flex flex-col divide-y"
+                >
+                  {sectionRows.map((row) => (
+                    <ChecklistRow
+                      key={row.expense.id}
+                      row={row}
+                      onToggle={() => toggle(row)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+            {section.paid ? afterPaid : afterDue}
+          </div>
         );
       })}
     </div>
