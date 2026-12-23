@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { isCalendarDate, type CalendarDate } from "@/shared/lib/date";
-import { parseMoneyInput, type MoneyInputError } from "@/shared/lib/money";
+import {
+  fieldErrorsFrom as fieldErrorsForFields,
+  moneyAmountSchema,
+  type MoneyContext,
+} from "@/shared/lib/form-schema";
 import { EXPENSE_CATEGORY_IDS } from "./categories";
 import type { NewExpense } from "./expense";
 import { RECURRING_SCOPES, type RecurringScope } from "./recurring-expense";
@@ -39,41 +43,16 @@ export const expenseFormSchema = z.object({
 export type ExpenseFormValues = z.input<typeof expenseFormSchema>;
 export type ExpenseFormField = keyof ExpenseFormValues;
 
-const AMOUNT_ERROR_MESSAGES: Readonly<Record<MoneyInputError, string>> = {
-  empty: "Enter an amount.",
-  invalid: "Enter an amount like 12.50.",
-  "not-positive": "The amount must be more than zero.",
-  "too-precise": "That has more decimals than your currency uses.",
-  "too-large": "That amount is too large.",
-};
-
 export interface ExpenseInput extends Omit<NewExpense, "paidOn"> {
   isPaid: boolean;
   repeatMonthly: boolean;
   applyTo: RecurringScope;
 }
 
-type MoneyContext = { currency: string; locale: string };
-
-/** Typed amount → minor units, as a field of its own so its error shows with the others. */
-function amountSchema(context: MoneyContext) {
-  return z.string().transform((value, ctx) => {
-    const amount = parseMoneyInput(value, context);
-    if (!amount.ok) {
-      ctx.addIssue({
-        code: "custom",
-        message: AMOUNT_ERROR_MESSAGES[amount.error],
-      });
-      return z.NEVER;
-    }
-    return amount.amountMinor;
-  });
-}
-
 /** The form schema, finished with the amount read in the person's currency and locale. */
 export function createExpenseInputSchema(context: MoneyContext) {
   return expenseFormSchema
-    .extend({ amount: amountSchema(context) })
+    .extend({ amount: moneyAmountSchema(context) })
     .transform((values): ExpenseInput => ({
       name: values.name,
       category: values.category,
@@ -135,12 +114,8 @@ export function resolvePaidOn({
 export function fieldErrorsFrom(
   error: z.ZodError,
 ): Partial<Record<ExpenseFormField, string>> {
-  const errors: Partial<Record<ExpenseFormField, string>> = {};
-  for (const issue of error.issues) {
-    const field = issue.path[0];
-    if (typeof field === "string" && field in expenseFormSchema.shape) {
-      errors[field as ExpenseFormField] ??= issue.message;
-    }
-  }
-  return errors;
+  return fieldErrorsForFields(
+    error,
+    Object.keys(expenseFormSchema.shape) as ExpenseFormField[],
+  );
 }
