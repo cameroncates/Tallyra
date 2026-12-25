@@ -932,7 +932,7 @@ describe("ExpenseMonthView", () => {
       it("tags income carried over from the month before", () => {
         renderMonth({
           income: incomeMonth([
-            { ...BONUS, date: "2027-01-30", carriedFrom: "2026-12-30" },
+            { ...BONUS, date: "2026-12-30", month: "2027-01" },
           ]),
         });
 
@@ -1074,22 +1074,28 @@ describe("ExpenseMonthView", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("tags expenses carried over from the month before", () => {
+    it("shows an expense carried over with its own due date, overdue and tagged", () => {
       const carried = buildExpense({
         name: "Plumber",
-        date: "2027-01-18",
+        date: "2026-12-18",
+        month: "2027-01",
         paidOn: null,
-        carriedFrom: "2026-12-18",
       });
       const january = { ...DECEMBER, month: "2027-01", expenses: [carried] };
+      const inJanuary = {
+        today: "2027-01-05",
+        currentMonth: "2027-01",
+        lastCompletedMonth: "2026-12",
+      };
 
-      const { unmount } = renderMonth({ data: january });
-      expect(screen.getByText("Plumber").closest("li")).toHaveTextContent(
-        "From Dec",
-      );
+      const { unmount } = renderMonth({ data: january, ...inJanuary });
+      const row = screen.getByText("Plumber").closest("li");
+      expect(row).toHaveTextContent("From Dec");
+      expect(row).toHaveTextContent("Dec 18");
+      expect(row).toHaveTextContent("Overdue");
       unmount();
 
-      renderMonth({ data: january, view: "compact" });
+      renderMonth({ data: january, view: "compact", ...inJanuary });
       expect(
         screen.getByRole("checkbox", { name: "Plumber paid" }).closest("li"),
       ).toHaveTextContent("From Dec");

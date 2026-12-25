@@ -66,7 +66,7 @@ describe("income repository", () => {
       receivedOn: "2026-12-01",
       note: "After tax",
       recurringIncomeId: null,
-      carriedFrom: null,
+      month: "2026-12",
     });
   });
 

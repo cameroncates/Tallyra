@@ -9,22 +9,19 @@ export interface Income {
   name: string;
   /** Positive integer in the user's currency's minor units. */
   amountMinor: number;
-  /** When it's expected, or came in. */
+  /** When it's expected, or came in. Completing a month never changes it. */
   date: CalendarDate;
+  /** The month it counts in: its date's, or a later one once completing a month carried it over. */
+  month: MonthKey;
   /** Null while it's still expected. */
   receivedOn: CalendarDate | null;
   note: string | null;
   /** Set when this is a month of a recurring income. */
   recurringIncomeId: string | null;
-  /** Set when completing a month carried it over: its date before the move. */
-  carriedFrom: CalendarDate | null;
 }
 
-/** What's needed to record one month's income. */
-export type NewIncome = Omit<
-  Income,
-  "id" | "recurringIncomeId" | "carriedFrom"
->;
+/** What's needed to record one month's income; it counts in its date's month. */
+export type NewIncome = Omit<Income, "id" | "recurringIncomeId" | "month">;
 
 /** Income set up once, such as a salary; each month it covers gets its own entry. */
 export interface RecurringIncome {

@@ -5,18 +5,20 @@ import {
   toUtcDate,
   type CalendarDate,
 } from "@/shared/lib/date";
-import {
-  firstDayOfMonth,
-  nextMonthKey,
-  type MonthKey,
-} from "@/shared/lib/month";
+import { monthAfterDateChange, type MonthKey } from "@/shared/lib/month";
 import type { Expense, NewExpense } from "../domain/expense";
 import type { ExpenseSuggestion } from "../domain/expense-suggestions";
-import { expenseColumns, toAmountMinor, toExpense } from "./expense-mappers";
+import {
+  expenseColumns,
+  toAmountMinor,
+  toExpense,
+  toMonthColumn,
+} from "./expense-mappers";
 
 /**
- * The user's expenses dated from the start of `from` to the end of `to`, oldest
- * first, leaving out deleted ones.
+ * The user's expenses that count in the months from `from` to `to`, oldest first,
+ * leaving out deleted ones. A carried-over expense counts in the month it was carried
+ * into, though its date stays in the month before.
  */
 export async function listExpensesBetweenMonths(
   userId: string,
@@ -27,10 +29,7 @@ export async function listExpensesBetweenMonths(
     where: {
       userId,
       deletionId: null,
-      date: {
-        gte: toUtcDate(firstDayOfMonth(from)),
-        lt: toUtcDate(firstDayOfMonth(nextMonthKey(to))),
-      },
+      month: { gte: toMonthColumn(from), lte: toMonthColumn(to) },
     },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
   });
@@ -38,7 +37,7 @@ export async function listExpensesBetweenMonths(
   return rows.map(toExpense);
 }
 
-/** The user's expenses dated in `month`, oldest first, leaving out deleted ones. */
+/** The user's expenses that count in `month`, oldest first, leaving out deleted ones. */
 export async function listExpensesForMonth(
   userId: string,
   month: MonthKey,
@@ -74,11 +73,11 @@ export async function updateExpense(
   return db.$transaction(async (transaction) => {
     const existing = await transaction.expense.findFirst({
       where: { id: expenseId, userId, deletionId: null },
-      select: { paidOn: true },
     });
     if (!existing) {
       return null;
     }
+    const month = monthAfterDateChange(toExpense(existing), changes.date);
 
     const paidOn = resolvePaidOn(
       existing.paidOn ? toCalendarDate(existing.paidOn) : null,
@@ -90,6 +89,7 @@ export async function updateExpense(
         category: changes.category,
         amountMinor: BigInt(changes.amountMinor),
         date: toUtcDate(changes.date),
+        month: toMonthColumn(month),
         paidOn: paidOn ? toUtcDate(paidOn) : null,
         note: changes.note,
       },

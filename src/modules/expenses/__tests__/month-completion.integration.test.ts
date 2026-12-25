@@ -14,8 +14,10 @@ import {
 } from "../application/month-completion-actions";
 import {
   createExpense,
+  findExpense,
   listExpensesForMonth,
   markExpensePaid,
+  updateExpense,
 } from "../data/expense-repository";
 import { deleteExpense } from "../data/expense-deletion-repository";
 import { createRecurringExpense } from "../data/recurring-expense-repository";
@@ -120,13 +122,13 @@ describe("completing and reopening a month", () => {
       namesAndDates(await listExpensesForMonth(user.id, "2026-12")),
     ).toEqual(["Groceries 2026-12-06", "Electricity 2026-12-12"]);
     const january = await listExpensesForMonth(user.id, "2027-01");
-    // Dec 31 lands on Jan 31; each remembers where it came from.
-    expect(
-      january.map(({ name, date, carriedFrom }) => [name, date, carriedFrom]),
-    ).toEqual([
-      ["Plumber", "2027-01-18", "2026-12-18"],
-      ["Car service", "2027-01-31", "2026-12-31"],
-    ]);
+    // They count in January now, but keep their own due dates.
+    expect(january.map(({ name, date, month }) => [name, date, month])).toEqual(
+      [
+        ["Plumber", "2026-12-18", "2027-01"],
+        ["Car service", "2026-12-31", "2027-01"],
+      ],
+    );
 
     expect(await getMonthProgress("2026-12-28")).toEqual({
       calendarMonth: "2026-12",
@@ -192,11 +194,11 @@ describe("completing and reopening a month", () => {
     ).toEqual(["Gift", "Salary"]);
     expect(
       (await listIncomesForMonth(user.id, "2027-01")).map(
-        ({ name, date, carriedFrom }) => [name, date, carriedFrom],
+        ({ name, date, month }) => [name, date, month],
       ),
     ).toEqual([
-      ["Refund", "2027-01-20", "2026-12-20"],
-      ["Bonus", "2027-01-30", "2026-12-30"],
+      ["Refund", "2026-12-20", "2027-01"],
+      ["Bonus", "2026-12-30", "2027-01"],
     ]);
     expect(await getMonthCompletion("2026-12")).toMatchObject({
       carriedIncomeCount: 2,
@@ -212,11 +214,49 @@ describe("completing and reopening a month", () => {
     });
     expect(await findIncome(user.id, bonus.id)).toMatchObject({
       date: "2026-12-30",
-      carriedFrom: null,
+      month: "2026-12",
     });
     expect(await findIncome(user.id, refund.id)).toMatchObject({
-      date: "2027-01-20",
-      carriedFrom: "2026-12-20",
+      date: "2026-12-20",
+      month: "2027-01",
+    });
+  });
+
+  it("keeps a carried bill in its new month when it's edited, unless its date moves later", async () => {
+    const user = await signIn();
+    const { plumber } = await seedDecember(user.id);
+    await completeMonth("2026-12");
+    const keepUnpaid = () => null;
+    const changes = {
+      name: "Plumber",
+      category: "home" as const,
+      amountMinor: 20000,
+      date: "2026-12-18",
+      note: null,
+    };
+
+    await updateExpense(user.id, plumber.id, changes, keepUnpaid);
+    await updateExpense(
+      user.id,
+      plumber.id,
+      { ...changes, date: "2026-12-20" },
+      keepUnpaid,
+    );
+    expect(await findExpense(user.id, plumber.id)).toMatchObject({
+      amountMinor: 20000,
+      date: "2026-12-20",
+      month: "2027-01",
+    });
+
+    await updateExpense(
+      user.id,
+      plumber.id,
+      { ...changes, date: "2027-02-03" },
+      keepUnpaid,
+    );
+    expect(await findExpense(user.id, plumber.id)).toMatchObject({
+      date: "2027-02-03",
+      month: "2027-02",
     });
   });
 
@@ -252,9 +292,9 @@ describe("completing and reopening a month", () => {
       "Car service 2026-12-31",
     ]);
     const january = await listExpensesForMonth(user.id, "2027-01");
-    expect(
-      january.map(({ name, date, carriedFrom }) => [name, date, carriedFrom]),
-    ).toEqual([["Plumber", "2027-01-18", "2026-12-18"]]);
+    expect(january.map(({ name, date, month }) => [name, date, month])).toEqual(
+      [["Plumber", "2026-12-18", "2027-01"]],
+    );
     expect(await getMonthCompletion("2026-12")).toBeNull();
     expect((await getMonthProgress("2026-12-28")).workingMonth).toBe("2026-12");
   });
@@ -306,7 +346,7 @@ describe("completing and reopening a month", () => {
 
     expect(
       namesAndDates(await listExpensesForMonth(user.id, "2027-01")),
-    ).toEqual(["Plumber 2027-01-18", "Car service 2027-01-31"]);
+    ).toEqual(["Plumber 2026-12-18", "Car service 2026-12-31"]);
     expect(await getMonthProgress("2027-01-03")).toEqual({
       calendarMonth: "2027-01",
       lastCompletedMonth: "2026-12",

@@ -17,8 +17,7 @@ import {
   type CalendarDate,
 } from "@/shared/lib/date";
 import {
-  firstDayOfMonth,
-  lastDayOfMonth,
+  monthAfterDateChange,
   monthKeyOf,
   previousMonthKey,
   type MonthKey,
@@ -50,7 +49,10 @@ const activeIncome = (userId: string, incomeId: string) => ({
 const toDateColumn = (date: CalendarDate | null) =>
   date ? toUtcDate(date) : null;
 
-/** The user's income in one month, deleted entries left out. */
+/**
+ * The user's income that counts in one month, deleted entries left out. Income carried
+ * over counts in the month it was carried into, though its date stays before it.
+ */
 export async function listIncomesForMonth(
   userId: string,
   month: MonthKey,
@@ -59,10 +61,7 @@ export async function listIncomesForMonth(
     where: {
       userId,
       deletionId: null,
-      date: {
-        gte: toUtcDate(firstDayOfMonth(month)),
-        lte: toUtcDate(lastDayOfMonth(month)),
-      },
+      month: toMonthColumn(month),
     },
     orderBy: [{ date: "asc" }, { name: "asc" }],
   });
@@ -167,7 +166,6 @@ export async function updateIncome(
   return db.$transaction(async (transaction) => {
     const existing = await transaction.income.findFirst({
       where: activeIncome(userId, incomeId),
-      select: { receivedOn: true },
     });
     if (!existing) {
       return null;
@@ -179,6 +177,9 @@ export async function updateIncome(
       where: { id: incomeId },
       data: {
         ...incomeColumns({ ...changes, receivedOn }),
+        month: toMonthColumn(
+          monthAfterDateChange(toIncome(existing), changes.date),
+        ),
       },
     });
     return toIncome(row);
@@ -227,6 +228,9 @@ export async function updateRecurringIncomeFromMonth(
       data: {
         ...sharedFields,
         date: toUtcDate(changes.date),
+        month: toMonthColumn(
+          monthAfterDateChange(toIncome(existing), changes.date),
+        ),
         receivedOn: toDateColumn(receivedOn),
       },
     });

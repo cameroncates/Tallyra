@@ -1,3 +1,4 @@
+import { monthKeyOf } from "@/shared/lib/month";
 import type { Expense, NewExpense } from "../domain/expense";
 
 export function buildNewExpense(
@@ -16,13 +17,14 @@ export function buildNewExpense(
 
 let expenseSequence = 0;
 
+/** It counts in its date's month unless the test says otherwise (a carried-over one). */
 export function buildExpense(overrides: Partial<Expense> = {}): Expense {
   expenseSequence += 1;
-  return {
+  const expense = {
     id: `expense-${expenseSequence}`,
     recurringExpenseId: null,
-    carriedFrom: null,
     ...buildNewExpense(),
     ...overrides,
   };
+  return { ...expense, month: overrides.month ?? monthKeyOf(expense.date) };
 }

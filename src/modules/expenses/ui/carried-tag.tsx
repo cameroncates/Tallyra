@@ -1,14 +1,17 @@
-import { formatMonthLabel, monthKeyOf } from "@/shared/lib/month";
-import type { Expense } from "../domain/expense";
+import type { CalendarDate } from "@/shared/lib/date";
+import {
+  carriedFromMonth,
+  formatMonthLabel,
+  type MonthKey,
+} from "@/shared/lib/month";
 
-/** "From Dec" for an expense that completing December carried over; null otherwise. */
+/** "From Dec" for an expense or income that completing December carried over; null otherwise. */
 export function carriedFromLabel(
-  expense: Pick<Expense, "carriedFrom">,
+  entry: { date: CalendarDate; month: MonthKey },
   locale: string,
 ): string | null {
-  return expense.carriedFrom
-    ? `From ${formatMonthLabel(monthKeyOf(expense.carriedFrom), locale, "short")}`
-    : null;
+  const from = carriedFromMonth(entry);
+  return from ? `From ${formatMonthLabel(from, locale, "short")}` : null;
 }
 
 /** A small neutral tag on a row, e.g. "From Dec". */

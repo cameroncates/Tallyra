@@ -1,14 +1,8 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
-import { toCalendarDate, toUtcDate } from "@/shared/lib/date";
-import {
-  firstDayOfMonth,
-  monthKeyOf,
-  nextMonthKey,
-  type MonthKey,
-} from "@/shared/lib/month";
-import { carriedOverDate } from "../domain/month-completion";
+import { toCalendarDate } from "@/shared/lib/date";
+import { monthKeyOf, nextMonthKey, type MonthKey } from "@/shared/lib/month";
 import { toAmountMinor, toMonthColumn } from "./expense-mappers";
 
 /** The last month the user completed, or null if they never have. */
@@ -82,9 +76,10 @@ function isUniqueViolation(error: unknown): boolean {
 /**
  * Completes one of the user's months: its unpaid one-off expenses (see
  * `isCarriedOnCompletion`) and its one-off income still expected (see
- * `isIncomeCarriedOnCompletion`) move to the same day of the next month, each
- * remembering its date so reopening can move it back. Returns how many moved, or null
- * when the month was already completed.
+ * `isIncomeCarriedOnCompletion`) count in the next month from now on. Their dates stay
+ * as they were, so a bill due Dec 28 shows in January as overdue since Dec 28. Each is
+ * linked to the completion, so reopening can move it back. Returns how many moved, or
+ * null when the month was already completed.
  */
 export async function completeMonthForUser(
   userId: string,
@@ -96,56 +91,27 @@ export async function completeMonthForUser(
         data: { userId, month: toMonthColumn(month) },
       });
 
-      const inMonth = {
-        gte: toUtcDate(firstDayOfMonth(month)),
-        lt: toUtcDate(firstDayOfMonth(nextMonthKey(month))),
+      const countsInMonth = {
+        userId,
+        deletionId: null,
+        month: completion.month,
       };
-      const carried = await transaction.expense.findMany({
-        where: {
-          userId,
-          deletionId: null,
-          paidOn: null,
-          recurringExpenseId: null,
-          date: inMonth,
-        },
-        select: { id: true, date: true },
+      const carriedOver = {
+        month: toMonthColumn(nextMonthKey(month)),
+        monthCompletionId: completion.id,
+      };
+      const carried = await transaction.expense.updateMany({
+        where: { ...countsInMonth, paidOn: null, recurringExpenseId: null },
+        data: carriedOver,
       });
-
-      for (const expense of carried) {
-        await transaction.expense.update({
-          where: { id: expense.id },
-          data: {
-            date: toUtcDate(carriedOverDate(toCalendarDate(expense.date))),
-            carriedFromDate: expense.date,
-            monthCompletionId: completion.id,
-          },
-        });
-      }
-
-      const carriedIncomes = await transaction.income.findMany({
-        where: {
-          userId,
-          deletionId: null,
-          receivedOn: null,
-          recurringIncomeId: null,
-          date: inMonth,
-        },
-        select: { id: true, date: true },
+      const carriedIncomes = await transaction.income.updateMany({
+        where: { ...countsInMonth, receivedOn: null, recurringIncomeId: null },
+        data: carriedOver,
       });
-      for (const income of carriedIncomes) {
-        await transaction.income.update({
-          where: { id: income.id },
-          data: {
-            date: toUtcDate(carriedOverDate(toCalendarDate(income.date))),
-            carriedFromDate: income.date,
-            monthCompletionId: completion.id,
-          },
-        });
-      }
 
       return {
-        carriedCount: carried.length,
-        carriedIncomeCount: carriedIncomes.length,
+        carriedCount: carried.count,
+        carriedIncomeCount: carriedIncomes.count,
       };
     });
   } catch (error) {
@@ -158,9 +124,9 @@ export async function completeMonthForUser(
 
 /**
  * Reopens a completed month: carried expenses that are still unpaid, and carried
- * income still not received, go back to their dates in it; ones settled since stay
- * where they were settled. Returns how many came back (leaving out deleted ones), or
- * null when the month isn't completed.
+ * income still not received, count in it again; ones settled since stay where they
+ * were settled. Returns how many came back (leaving out deleted ones), or null when
+ * the month isn't completed.
  */
 export async function reopenMonthForUser(
   userId: string,
@@ -174,46 +140,30 @@ export async function reopenMonthForUser(
       return null;
     }
 
-    const returning = await transaction.expense.findMany({
-      where: { monthCompletionId: completion.id, paidOn: null },
-      select: { id: true, carriedFromDate: true, deletionId: true },
+    const returning = { monthCompletionId: completion.id };
+    const backInMonth = { month: completion.month, monthCompletionId: null };
+    const notDeleted = { deletionId: null };
+    // Counted before moving them, leaving out deleted ones (they come back too, hidden).
+    const [returnedCount, returnedIncomeCount] = await Promise.all([
+      transaction.expense.count({
+        where: { ...returning, ...notDeleted, paidOn: null },
+      }),
+      transaction.income.count({
+        where: { ...returning, ...notDeleted, receivedOn: null },
+      }),
+    ]);
+    await transaction.expense.updateMany({
+      where: { ...returning, paidOn: null },
+      data: backInMonth,
     });
-    for (const expense of returning) {
-      await transaction.expense.update({
-        where: { id: expense.id },
-        data: {
-          // Always set while linked to a completion; the database checks it.
-          ...(expense.carriedFromDate ? { date: expense.carriedFromDate } : {}),
-          carriedFromDate: null,
-          monthCompletionId: null,
-        },
-      });
-    }
-
-    const returningIncomes = await transaction.income.findMany({
-      where: { monthCompletionId: completion.id, receivedOn: null },
-      select: { id: true, carriedFromDate: true, deletionId: true },
+    await transaction.income.updateMany({
+      where: { ...returning, receivedOn: null },
+      data: backInMonth,
     });
-    for (const income of returningIncomes) {
-      await transaction.income.update({
-        where: { id: income.id },
-        data: {
-          // Always set while linked to a completion; the database checks it.
-          ...(income.carriedFromDate ? { date: income.carriedFromDate } : {}),
-          carriedFromDate: null,
-          monthCompletionId: null,
-        },
-      });
-    }
 
-    // Settled carried entries keep their date and where they came from; removing the
+    // Settled carried entries keep counting where they were settled; removing the
     // completion only unlinks them.
     await transaction.monthCompletion.delete({ where: { id: completion.id } });
-    const notDeleted = (entry: { deletionId: string | null }) =>
-      entry.deletionId === null;
-    return {
-      returnedCount: returning.filter(notDeleted).length,
-      returnedIncomeCount: returningIncomes.filter(notDeleted).length,
-    };
+    return { returnedCount, returnedIncomeCount };
   });
 }

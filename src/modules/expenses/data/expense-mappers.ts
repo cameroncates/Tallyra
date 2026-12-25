@@ -36,19 +36,18 @@ export function toExpense(row: ExpenseRow): Expense {
     paidOn: row.paidOn ? toCalendarDate(row.paidOn) : null,
     note: row.note,
     recurringExpenseId: row.recurringExpenseId,
-    carriedFrom: row.carriedFromDate
-      ? toCalendarDate(row.carriedFromDate)
-      : null,
+    month: monthKeyOf(toCalendarDate(row.month)),
   };
 }
 
-/** The columns of an expense, ready to write. */
+/** The columns of a new expense, ready to write. It counts in its date's month. */
 export function expenseColumns(expense: NewExpense) {
   return {
     name: expense.name,
     category: expense.category,
     amountMinor: BigInt(expense.amountMinor),
     date: toUtcDate(expense.date),
+    month: toMonthColumn(monthKeyOf(expense.date)),
     paidOn: expense.paidOn ? toUtcDate(expense.paidOn) : null,
     note: expense.note,
   };

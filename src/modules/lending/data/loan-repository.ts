@@ -1,7 +1,9 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
+import { toMonthColumn } from "@/modules/expenses/data/expense-mappers";
 import { toUtcDate, type CalendarDate } from "@/shared/lib/date";
+import { monthKeyOf } from "@/shared/lib/month";
 import {
   canWriteOff,
   checkLoanEdit,
@@ -221,6 +223,7 @@ export async function writeOffLoan(
         category,
         amountMinor: BigInt(amountMinor),
         date: toUtcDate(today),
+        month: toMonthColumn(monthKeyOf(today)),
         paidOn: toUtcDate(today),
       },
     });

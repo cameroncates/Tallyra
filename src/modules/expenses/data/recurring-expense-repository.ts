@@ -6,7 +6,11 @@ import {
   toUtcDate,
   type CalendarDate,
 } from "@/shared/lib/date";
-import { monthKeyOf, type MonthKey } from "@/shared/lib/month";
+import {
+  monthAfterDateChange,
+  monthKeyOf,
+  type MonthKey,
+} from "@/shared/lib/month";
 import type { Expense } from "../domain/expense";
 import {
   dayOfMonthOf,
@@ -219,6 +223,9 @@ export async function updateRecurringExpenseFromMonth(
       data: {
         ...sharedFields,
         date: toUtcDate(changes.date),
+        month: toMonthColumn(
+          monthAfterDateChange(toExpense(billMonth.row), changes.date),
+        ),
         paidOn: paidOn ? toUtcDate(paidOn) : null,
       },
     });

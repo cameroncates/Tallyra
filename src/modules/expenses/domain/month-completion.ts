@@ -1,4 +1,3 @@
-import { addMonths, type CalendarDate } from "@/shared/lib/date";
 import { sumMinorUnits } from "@/shared/lib/money";
 import {
   nextMonthKey,
@@ -152,11 +151,6 @@ export function monthActions(
 /** Unpaid one-off expenses: what completing their month carries over. */
 export function isCarriedOnCompletion(expense: Expense): boolean {
   return expense.paidOn === null && expense.recurringExpenseId === null;
-}
-
-/** A carried expense keeps its day in the next month: Dec 18 → Jan 18, Jan 31 → Feb 28. */
-export function carriedOverDate(date: CalendarDate): CalendarDate {
-  return addMonths(date, 1);
 }
 
 export interface CompletionPreview {

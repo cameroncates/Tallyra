@@ -110,8 +110,11 @@ model Expense {
   category    ExpenseCategory
   /// Integer minor units (cents). BigInt so large amounts in small-unit currencies fit.
   amountMinor BigInt          @map("amount_minor")
-  /// When it was spent, or when the bill is due.
+  /// When it was spent, or when the bill is due. Never changed by completing a month.
   date        DateTime        @db.Date
+  /// First day of the month it counts in: its date's month, or a later one when
+  /// completing a month carried it over unpaid.
+  month       DateTime        @db.Date
   /// Null while unpaid.
   paidOn      DateTime?       @map("paid_on") @db.Date
   note        String?         @db.VarChar(500)
@@ -134,11 +137,8 @@ model Expense {
   deletionId String?          @map("deletion_id")
   deletion   ExpenseDeletion? @relation(fields: [deletionId], references: [id], onDelete: Cascade)
 
-  /// Set when completing a month carried this unpaid expense into the next month: its
-  /// date before the move. It stays after the move is final, as a record of where it came from.
-  carriedFromDate   DateTime?        @map("carried_from_date") @db.Date
-  /// The completion that carried it, so reopening that month can move it back. Cleared
-  /// (by the database) when the completion is removed.
+  /// The completion that carried it into a later month, so reopening that month can move
+  /// it back. Cleared (by the database) when the completion is removed.
   monthCompletionId String?          @map("month_completion_id")
   monthCompletion   MonthCompletion? @relation(fields: [monthCompletionId], references: [id], onDelete: SetNull)
 
@@ -146,6 +146,7 @@ model Expense {
   writtenOffLoan Loan?
 
   @@unique([recurringExpenseId, recurringPeriod])
+  @@index([userId, month])
   @@index([userId, date])
   @@index([deletionId])
   @@index([monthCompletionId])
@@ -280,8 +281,11 @@ model Income {
   name        String    @db.VarChar(80)
   /// Integer minor units, like an expense's amount.
   amountMinor BigInt    @map("amount_minor")
-  /// When it's expected, or came in.
+  /// When it's expected, or came in. Never changed by completing a month.
   date        DateTime  @db.Date
+  /// First day of the month it counts in: its date's month, or a later one when
+  /// completing a month carried it over still expected.
+  month       DateTime  @db.Date
   /// Null while it's still expected.
   receivedOn  DateTime? @map("received_on") @db.Date
   note        String?   @db.VarChar(500)
@@ -296,11 +300,8 @@ model Income {
   /// delete, so Undo restores exactly what that delete removed.
   deletionId String? @map("deletion_id")
 
-  /// Set when completing a month carried this one-off, still expected, into the next
-  /// month: its date before the move. It stays after the move is final, as a record.
-  carriedFromDate   DateTime?        @map("carried_from_date") @db.Date
-  /// The completion that carried it, so reopening that month can move it back. Cleared
-  /// (by the database) when the completion is removed.
+  /// The completion that carried it into a later month, so reopening that month can move
+  /// it back. Cleared (by the database) when the completion is removed.
   monthCompletionId String?          @map("month_completion_id")
   monthCompletion   MonthCompletion? @relation(fields: [monthCompletionId], references: [id], onDelete: SetNull)
 
@@ -312,6 +313,7 @@ model Income {
   recurringIncome RecurringIncome? @relation(fields: [recurringIncomeId], references: [id], onDelete: SetNull)
 
   @@unique([recurringIncomeId, recurringPeriod])
+  @@index([userId, month])
   @@index([userId, date])
   @@index([deletionId])
   @@index([monthCompletionId])

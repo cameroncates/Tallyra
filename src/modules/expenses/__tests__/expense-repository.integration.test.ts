@@ -30,7 +30,7 @@ describe("expense repository", () => {
       ...input,
       id: expect.any(String),
       recurringExpenseId: null,
-      carriedFrom: null,
+      month: "2026-12",
     });
     expect(await listExpensesForMonth(user.id, "2026-12")).toEqual([created]);
   });

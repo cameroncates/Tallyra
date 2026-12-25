@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  carriedFromMonth,
+  monthAfterDateChange,
   formatMonthLabel,
   toMonthKey,
   yearPage,
@@ -107,5 +109,39 @@ describe("month and year picking helpers", () => {
       2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027,
     ]);
     expect(yearPage(2028)[0]).toBe(2028);
+  });
+});
+
+describe("carriedFromMonth", () => {
+  it("is the date's month when the entry counts in a later one", () => {
+    expect(carriedFromMonth({ date: "2026-12-28", month: "2027-01" })).toBe(
+      "2026-12",
+    );
+  });
+
+  it("is null for an entry counting in its own month", () => {
+    expect(
+      carriedFromMonth({ date: "2026-12-28", month: "2026-12" }),
+    ).toBeNull();
+  });
+});
+
+describe("monthAfterDateChange", () => {
+  const plain = { date: "2026-12-05", month: "2026-12" };
+  const carried = { date: "2026-12-28", month: "2027-01" };
+
+  it("stays put while the date doesn't change", () => {
+    expect(monthAfterDateChange(carried, "2026-12-28")).toBe("2027-01");
+  });
+
+  it("follows the new date, earlier or later", () => {
+    expect(monthAfterDateChange(plain, "2026-11-20")).toBe("2026-11");
+    expect(monthAfterDateChange(plain, "2027-02-01")).toBe("2027-02");
+  });
+
+  it("never moves a carried entry back into a month it left", () => {
+    expect(monthAfterDateChange(carried, "2026-12-20")).toBe("2027-01");
+    expect(monthAfterDateChange(carried, "2027-01-15")).toBe("2027-01");
+    expect(monthAfterDateChange(carried, "2027-03-02")).toBe("2027-03");
   });
 });

@@ -79,3 +79,36 @@ export function monthKeyOf(date: CalendarDate): MonthKey {
 export function isMonthKey(value: unknown): value is MonthKey {
   return typeof value === "string" && MONTH_KEY_PATTERN.test(value);
 }
+
+/** An entry with a date that counts in a month: usually its date's, later once carried over. */
+interface MonthEntry {
+  date: CalendarDate;
+  month: MonthKey;
+}
+
+/**
+ * The month an entry was carried over from (its own date's month), or null when it
+ * counts in the month of its date.
+ */
+export function carriedFromMonth(entry: MonthEntry): MonthKey | null {
+  const dateMonth = monthKeyOf(entry.date);
+  return dateMonth < entry.month ? dateMonth : null;
+}
+
+/**
+ * The month an entry counts in once its date is edited. An unchanged date keeps it
+ * where it is. Otherwise it follows the new date, except that a carried-over entry
+ * never moves back into a month it was carried out of.
+ */
+export function monthAfterDateChange(
+  entry: MonthEntry,
+  newDate: CalendarDate,
+): MonthKey {
+  if (newDate === entry.date) {
+    return entry.month;
+  }
+  const newDateMonth = monthKeyOf(newDate);
+  return carriedFromMonth(entry) !== null && newDateMonth < entry.month
+    ? entry.month
+    : newDateMonth;
+}

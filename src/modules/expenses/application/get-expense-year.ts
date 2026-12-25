@@ -1,6 +1,6 @@
 import "server-only";
 import { getCurrentUser } from "@/modules/auth/application/current-user";
-import { monthKeyOf, type MonthKey } from "@/shared/lib/month";
+import type { MonthKey } from "@/shared/lib/month";
 import { listExpensesBetweenMonths } from "../data/expense-repository";
 import {
   billMonthKey,
@@ -61,8 +61,10 @@ export async function getExpenseYear(
 
   const byMonth = new Map<MonthKey, Expense[]>();
   for (const expense of expenses) {
-    const month = monthKeyOf(expense.date);
-    byMonth.set(month, [...(byMonth.get(month) ?? []), expense]);
+    byMonth.set(expense.month, [
+      ...(byMonth.get(expense.month) ?? []),
+      expense,
+    ]);
   }
 
   const yearMonths = months.map((month) => {

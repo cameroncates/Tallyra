@@ -3,7 +3,6 @@ import { buildIncome } from "@/modules/income/__tests__/factories";
 import {
   canCompleteMonth,
   canReopenMonth,
-  carriedOverDate,
   currentWorkingMonth,
   isCarriedOnCompletion,
   missedMonth,
@@ -250,13 +249,5 @@ describe("carrying expenses over", () => {
     expect(preview.carriedIncomeCount).toBe(1);
     expect(hasCarry(preview)).toBe(true);
     expect(hasCarry(previewCompletion([electricity]))).toBe(false);
-  });
-
-  it.each([
-    ["2026-12-18", "2027-01-18"],
-    ["2027-01-31", "2027-02-28"],
-    ["2028-01-31", "2028-02-29"],
-  ])("moves %s to %s", (date, expected) => {
-    expect(carriedOverDate(date)).toBe(expected);
   });
 });
